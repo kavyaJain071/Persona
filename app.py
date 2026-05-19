@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 import os
 import google.generativeai as genai
@@ -30,6 +30,23 @@ def get_question():
     except Exception:
         questions = "Tell me about Python<QSEP>Explain OOP<QSEP>What is a list?"
     return jsonify({"questions": questions})
+
+@app.route('/review', methods=['POST'])
+def review():
+    data = request.get_json()
+
+    question_list = data.get("questionList")
+    answer_list = data.get("updatedAnswersList")
+
+    print(question_list)
+    print(answer_list)
+
+    # Do processing here
+
+    return jsonify({
+        "message": "Review received",
+        "history_id": 123
+    })
 
 if __name__ == '__main__':
     app.run(debug=True)

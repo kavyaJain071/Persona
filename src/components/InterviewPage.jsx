@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { QuestionsProvider } from "../context/QuestionsContext";
-
+import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition';
 
 export default function InterviewPage(){
     const [micOn, setMicOn] = useState(true);
@@ -8,10 +8,59 @@ export default function InterviewPage(){
     const [currentQuestion, setCurrQuestion] = useState(-1);
     const [totalQuestions, setTotalQuestions] = useState(-1);
     let [interviewState, setInterviewState] = useState(0);
+    let [isFirstRender, setFirstRender] = useState(true);
+
+    let [answerList, setAnswerList] = useState([]);
+
+    const {transcript, listening, resetTranscript, browserSupportsSpeechRecognition} = useSpeechRecognition();
+
+
+    async function submitInterview() {
+        let updatedAnswersList = [...answerList, transcript];
+        setAnswerList((prev) => [...prev, transcript]);
+        window.speechSynthesis.cancel();
+        SpeechRecognition.stopListening();
+        setInterviewState(0);
+        setCurrQuestion(-1);
+        setTotalQuestions(-1);
+
+        const res = await fetch("http://localhost:5000/review", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ questionList, updatedAnswersList })
+        });
+
+        setAnswerList([]);
+        setQuestionList([]);
+    }
 
     useEffect(()=>{
 
     }, [questionList, currentQuestion])
+
+    useEffect(()=>{
+        if (isFirstRender){
+            setFirstRender(false);
+            return;
+        }
+        console.log(answerList)
+    }, [answerList])
+
+    useEffect(()=>{
+        if (isFirstRender){
+            setFirstRender(false);
+            return;
+        }
+        
+
+        window.speechSynthesis.cancel();
+        resetTranscript();
+
+        const utterance = new SpeechSynthesisUtterance(questionList[currentQuestion]);
+        window.speechSynthesis.speak(utterance);
+
+        SpeechRecognition.startListening({ continuous: true })
+    }, [currentQuestion]);
 
     useEffect(()=>{
         setTotalQuestions(questionList.length);
@@ -42,6 +91,7 @@ export default function InterviewPage(){
                 setQuestionList(questions);
                 setCurrQuestion(0);
                 
+                
             }
             catch(error){
                 console.error('Error fetching data: ', error);
@@ -57,17 +107,22 @@ export default function InterviewPage(){
         </button>
 
         <button className="px-4 py-2 rounded-lg font-semibold bg-indigo-500 text-white hover:bg-indigo-600 transition" onClick={()=>{
-            if(currentQuestion===totalQuestions-1){
-                console.log('Submit');
+            if(currentQuestion===totalQuestions-1 && interviewState===2){
+                submitInterview();
             }
-            else{
-                setCurrQuestion((prev)=>prev+1);
+            else if(interviewState===2){
+                setAnswerList((prev) => [...prev, transcript]);
+                setCurrQuestion((prev)=>{
+                    return prev+1;
+                });
             }
         }}>
         Next
         </button>
 
-        <button className="px-4 py-2 rounded-lg font-semibold bg-red-500 text-white hover:bg-red-600 transition">
+        <button className="px-4 py-2 rounded-lg font-semibold bg-red-500 text-white hover:bg-red-600 transition" onClick={()=>{
+            submitInterview();
+        }}>
         End
         </button>
     </div>
@@ -79,7 +134,9 @@ export default function InterviewPage(){
     </div>
 
     <div className="mt-3 w-[80%] max-w-3xl min-h-[140px] p-4 border-2 border-dashed border-gray-300 rounded-xl bg-white/80 backdrop-blur-xl text-gray-500 italic">
-        What you speak will appear here…
+        {
+            (interviewState==2)?transcript:'What you speak will appear here…'
+        }
     </div>
 
     
