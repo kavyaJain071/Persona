@@ -1,19 +1,54 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { QuestionsProvider } from "../context/QuestionsContext";
+
 
 export default function InterviewPage(){
     const [micOn, setMicOn] = useState(true);
+    let [questionList, setQuestionList] = useState([])
+    const [currentQuestion, setCurrQuestion] = useState(-1);
+    const [totalQuestions, setTotalQuestions] = useState(-1);
+    let [interviewState, setInterviewState] = useState(0);
+
+    useEffect(()=>{
+
+    }, [questionList, currentQuestion])
+
+    useEffect(()=>{
+        setTotalQuestions(questionList.length);
+    },[questionList]);
+
     return(
-    <>
+    <QuestionsProvider value={{ questionList, totalQuestions, currentQuestion }} >
     <div className="pt-30 min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 flex flex-col items-center px-4 py-12">
 
     
     <div className="w-[80%] max-w-3xl p-8 bg-white/80 backdrop-blur-xl border-2 border-indigo-500 rounded-xl text-center text-xl font-medium text-gray-800 mb-4 shadow-sm">
-        Click Start Interview
+    {
+        (interviewState==0)?'Click start to start interview':(interviewState==1)?'Loading Questions':questionList[currentQuestion]
+    }
     </div>
 
     
     <div className="flex flex-wrap justify-center gap-3 mb-4">
-        <button className="px-4 py-2 rounded-lg font-semibold bg-green-500 text-white hover:bg-green-600 transition">
+        <button className="px-4 py-2 rounded-lg font-semibold bg-green-500 text-white hover:bg-green-600 transition" onClick={()=>{
+        (async function(){
+            try{
+                setInterviewState(1);
+                let response = await fetch('http://localhost:5000/getquestion');
+                let questions = await response.json();
+                questions = questions.questions;
+                questions = questions.split("<QSEP>")
+                setInterviewState(2);
+                setQuestionList(questions);
+                setCurrQuestion(0);
+                
+            }
+            catch(error){
+                console.error('Error fetching data: ', error);
+            }
+            
+        })();   
+        }}>
         Start
         </button>
 
@@ -21,7 +56,14 @@ export default function InterviewPage(){
         🎙 Mic: {micOn?'ON':'OFF'}
         </button>
 
-        <button className="px-4 py-2 rounded-lg font-semibold bg-indigo-500 text-white hover:bg-indigo-600 transition">
+        <button className="px-4 py-2 rounded-lg font-semibold bg-indigo-500 text-white hover:bg-indigo-600 transition" onClick={()=>{
+            if(currentQuestion===totalQuestions-1){
+                console.log('Submit');
+            }
+            else{
+                setCurrQuestion((prev)=>prev+1);
+            }
+        }}>
         Next
         </button>
 
@@ -49,6 +91,6 @@ export default function InterviewPage(){
     </div>
 
     </div>
-    </>
+    </QuestionsProvider>
     )
 }
