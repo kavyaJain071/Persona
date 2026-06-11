@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react"
 import { QuestionsProvider } from "../context/QuestionsContext";
 import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition';
+import { useParams, useNavigate } from "react-router-dom";
 
 export default function InterviewPage(){
+    const navigate = useNavigate();
+
+    const { id } = useParams();
+
     const [micOn, setMicOn] = useState(true);
-    let [questionList, setQuestionList] = useState([])
+    const [questionList, setQuestionList] = useState([])
     const [currentQuestion, setCurrQuestion] = useState(-1);
     const [totalQuestions, setTotalQuestions] = useState(-1);
-    let [interviewState, setInterviewState] = useState(0);
-    let [isFirstRender, setFirstRender] = useState(true);
+    const [interviewState, setInterviewState] = useState(0);
+    const [isFirstRender, setFirstRender] = useState(true);
 
-    let [answerList, setAnswerList] = useState([]);
+    const [answerList, setAnswerList] = useState([]);
 
     const {transcript, listening, resetTranscript, browserSupportsSpeechRecognition} = useSpeechRecognition();
 
@@ -27,24 +32,19 @@ export default function InterviewPage(){
         const res = await fetch("http://localhost:5000/review", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ questionList, updatedAnswersList })
+            body: JSON.stringify({ questionList, updatedAnswersList, id })
         });
+
+        if (res.ok){
+            const result = await res.json();
+            navigate(`/feedback/${result.session_id}`)
+        }
 
         setAnswerList([]);
         setQuestionList([]);
     }
 
-    useEffect(()=>{
 
-    }, [questionList, currentQuestion])
-
-    useEffect(()=>{
-        if (isFirstRender){
-            setFirstRender(false);
-            return;
-        }
-        console.log(answerList)
-    }, [answerList])
 
     useEffect(()=>{
         if (isFirstRender){
@@ -83,7 +83,7 @@ export default function InterviewPage(){
         (async function(){
             try{
                 setInterviewState(1);
-                let response = await fetch('http://localhost:5000/getquestion');
+                let response = await fetch("http://localhost:5000/getquestion/" + id);
                 let questions = await response.json();
                 questions = questions.questions;
                 questions = questions.split("<QSEP>")
