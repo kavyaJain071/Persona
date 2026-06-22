@@ -5,6 +5,8 @@ import google.generativeai as genai
 from dotenv import load_dotenv
 from flask_sqlalchemy import SQLAlchemy
 
+from werkzeug.security import generate_password_hash, check_password_hash
+
 import json 
 
 from datetime import datetime
@@ -19,6 +21,31 @@ app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///interview.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+
+    username = db.Column(
+        db.String(50),
+        unique=True,
+        nullable=False
+    )
+
+    password_hash = db.Column(
+        db.String(255),
+        nullable=False
+    )
+
+    admin = db.Column(db.Boolean, default=False)
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(
+            self.password_hash,
+            password
+        )
+    
 class InterviewTemplate(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(50), nullable=False)
@@ -34,6 +61,12 @@ class InterviewTemplate(db.Model):
 class InterviewSession(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable = False,
+    )
+
     template_id = db.Column(
         db.Integer,
         db.ForeignKey('interview_template.id'),
@@ -47,6 +80,12 @@ class InterviewSession(db.Model):
 
 class InterviewQuestionResult(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable = False,
+    )
 
     session_id = db.Column(
         db.Integer,
@@ -72,6 +111,57 @@ if not API_KEY:
 
 genai.configure(api_key=API_KEY)
 model = genai.GenerativeModel("gemini-2.5-flash-lite")
+
+@app.route('/register', methods=['POST'])
+def register():
+
+    data = request.get_json()
+
+    username = data.get("username")
+    password = data.get("password")
+
+    if User.query.filter_by(username=username).first():
+        return jsonify({
+            "success": False,
+            "message": "Username already exists"
+        }), 400
+
+    user = User(
+        username=username
+    )
+
+    user.set_password(password)
+
+    db.session.add(user)
+    db.session.commit()
+
+    return jsonify({
+        "success": True
+    }), 201
+
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.get_json()
+    
+    username = data.get("userNameTmp")
+    password = data.get("password")
+
+    user = User.query.filter_by(
+        username=username
+    ).first()
+
+    if not user or not user.check_password(password):
+        return jsonify({
+            "success": False,
+            "message": "Invalid credentials"
+        }), 401
+
+    return jsonify({
+        "success": True,
+        "user_id": user.id,
+        "username": user.username,
+        "admin": user.admin,
+    })
 
 @app.route("/api/sessions")
 def get_sessions():
@@ -114,6 +204,9 @@ def review():
     question_list = data.get("questionList")
     answer_list = data.get("updatedAnswersList")
     template_id = data.get("id")
+    user_id = data.get("user_id")
+    print("user_id:", user_id, type(user_id))
+    print("template_id:", template_id, type(template_id))
 
     print(question_list)
     print(answer_list)
@@ -172,6 +265,7 @@ def review():
     feedback_text = feedback_text.replace("```json", "").replace("```", "").strip()
     try:
         feedback_list = json.loads(feedback_text)
+        print(feedback_text)
     except json.JSONDecodeError:
         return jsonify({
             "success": False,
@@ -180,6 +274,7 @@ def review():
     print(feedback_list)
 
     session = InterviewSession(
+        user_id=user_id,
         template_id=template_id,
         total_score=sum(item["score"] for item in feedback_list),
         max_score=len(feedback_list) * 5
@@ -189,6 +284,7 @@ def review():
 
     for idx, item in enumerate(feedback_list):
         result = InterviewQuestionResult(
+            user_id=user_id,
             session_id=session.id,
             question=item["question"],
             score=item["score"],

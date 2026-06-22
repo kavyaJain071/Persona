@@ -1,6 +1,15 @@
+import { useEffect, useState } from "react";
 import InterviewCard from "./InterviewCard";
 
-function InterviewGrid({ sessions }) {
+function InterviewGrid() {
+    const [sessions, setSessions] = useState([])
+
+    useEffect(()=>{
+        fetch("http://localhost:5000/api/sessions")
+        .then((res) => res.json())
+        .then((data) => setSessions(data));
+    }, []);
+
     return (
         <div className="min-h-screen bg-[#f5f5f4] px-6 py-24">
 

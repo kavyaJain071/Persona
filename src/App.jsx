@@ -5,16 +5,37 @@ import InterviewPage from './components/InterviewPage'
 import Feedback from './components/Feedback'
 import Login from './components/Login'
 import InterviewGrid from './components/InterviewGrid'
+import Register from './components/Register'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { UserProvider } from './context/UserContext'
+import { useNavigate } from "react-router-dom";
 
 function App() {
-  const [sessions, setSessions] = useState([])
+  const navigate = useNavigate();
+
+  const [userId, setUserId] = useState(() => {
+    const localUserId = localStorage.getItem('userid');
+    return localUserId? JSON.parse(localUserId) : -1; 
+  });
+
+  const [userName, setUserName] = useState(() => {
+    const localUserName = localStorage.getItem('username');
+    return localUserName? JSON.parse(localUserName) : "";
+  });
+
+  const [admin, setAdmin] = useState(() => {
+    const localAdmin = localStorage.getItem('admin');
+    return localAdmin? JSON.parse(localAdmin) : false;
+  });
+
 
   useEffect(() => {
-    fetch("http://localhost:5000/api/sessions")
-      .then((res) => res.json())
-      .then((data) => setSessions(data));
-  }, []);
+    if (localStorage.getItem("userid") === "-1" || !localStorage.getItem("userid") || !localStorage.getItem("username") || !localStorage.getItem("admin")){
+      navigate("/login");
+    }
+  },[]);
+
+
 
 
   const feed = [
@@ -35,14 +56,17 @@ function App() {
     }
 ]
   return (
-    <BrowserRouter>
-        <Routes>
-            <Route path='/login' element={<Login />} />
-            <Route path='/' element={<><Navbar /> <InterviewGrid sessions={sessions} /></>} />
-            <Route path='/interview/:id' element={<><Navbar /> <InterviewPage /></>} />
-            <Route path='/feedback/:sessionId' element={<><Navbar /> <Feedback /></>} />
-        </Routes>
-    </BrowserRouter>
+    <UserProvider value={{ userId, setUserId, userName, setUserName, admin, setAdmin }}>
+    
+      <Routes>
+          <Route path='/register' element={<Register />} />
+          <Route path='/login' element={<Login />} />
+          <Route path='/' element={<><Navbar /> <InterviewGrid /></>} />
+          <Route path='/interview/:id' element={<><Navbar /> <InterviewPage /></>} />
+          <Route path='/feedback/:sessionId' element={<><Navbar /> <Feedback user_id={userId}/></>} />
+      </Routes>
+
+    </UserProvider>
   )
 }
 

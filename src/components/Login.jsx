@@ -1,5 +1,64 @@
+import { useNavigate } from "react-router-dom";
+import useUser, { UserProvider } from "../context/UserContext";
+import { useEffect, useState } from "react";
+
 export default function LoginPage() {
+    const navigate = useNavigate();
+
+    const {userId, setUserId, userName, setUserName, admin, setAdmin} = useUser();
+
+    useEffect(()=>{
+        setUserId(-1);
+        setUserName("");
+        setAdmin(false);
+        localStorage.setItem('userid', JSON.stringify(-1));
+        localStorage.setItem('username', JSON.stringify(""));
+        localStorage.setItem('admin', JSON.stringify(false));
+    }, [])
+
+    const [userNameTmp, setUserNameTmp] = useState("");
+    const [password, setPassword] = useState("");
+    const [error, setError] = useState("");
+
+    const handleLogin = async () => {
+        setError("");
+
+        try {
+            const res = await fetch("http://localhost:5000/login", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    userNameTmp,
+                    password,
+                }),
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                setError(data.message);
+                return;
+            }
+            setUserId(data.user_id)
+            setUserName(data.username)
+            setAdmin(data.admin)
+
+            localStorage.setItem('userid', JSON.stringify(data.user_id));
+            localStorage.setItem('username', JSON.stringify(data.username));
+            localStorage.setItem('admin', JSON.stringify(data.admin));
+
+            navigate("/");
+        } catch (err) {
+            setError("Failed to connect to server");
+        }   
+    }
+
+    
+
     return (
+        <>
         <div className="min-h-screen bg-[#f4f6fb] flex items-center justify-center px-6">
 
             <div className="w-full max-w-5xl grid lg:grid-cols-[1fr_360px] gap-8 items-center">
@@ -57,6 +116,8 @@ export default function LoginPage() {
                         <input
                             type="text"
                             placeholder="Username"
+                            value={userNameTmp}
+                            onChange={(e) => setUserNameTmp(e.target.value)}
                             className="
                                 w-full
                                 px-4
@@ -73,6 +134,8 @@ export default function LoginPage() {
                         <input
                             type="password"
                             placeholder="Password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
                             className="
                                 w-full
                                 px-4
@@ -88,6 +151,7 @@ export default function LoginPage() {
 
                         <button
                             type="button"
+                            onClick={handleLogin}
                             className="
                                 w-full
                                 py-3
@@ -106,7 +170,7 @@ export default function LoginPage() {
 
                     <div className="mt-7 text-center text-sm text-blue-100">
                         Don't have an account?{" "}
-                        <span className="font-medium text-white cursor-pointer hover:underline">
+                        <span onClick={() => navigate("/register")} className="font-medium text-white cursor-pointer hover:underline">
                             Register
                         </span>
                     </div>
@@ -116,5 +180,6 @@ export default function LoginPage() {
             </div>
 
         </div>
+        </>
     );
 }

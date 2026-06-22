@@ -1,11 +1,23 @@
 import { useState } from "react";
 import { UserProvider } from "../context/UserContext";
+import { useNavigate } from "react-router-dom";
+import useUser from "../context/UserContext";
 
 function Navbar(){
-    const [userId, setUserId] = useState(-1);
-    const [userName, setUserName] = useState('K');
+    const navigate = useNavigate();
+    const { userId, setUserId, userName, setUserName, admin, setAdmin } = useUser();
+    
+    const handleLogout = () =>{
+        localStorage.setItem('userid', JSON.stringify(-1));
+        localStorage.setItem('username', JSON.stringify(""));
+        localStorage.setItem('admin', JSON.stringify(false));
+        setUserId(-1);
+        setUserName("");
+        setAdmin(false);
+        navigate("/login");
+    }
     return(
-        <UserProvider value={{ userId, userName }}>
+        <>
         <div className="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-8 py-4 bg-white/80 backdrop-blur-xl border-b border-gray-200">
 
             <div className="text-2xl font-bold text-gray-800">
@@ -15,7 +27,7 @@ function Navbar(){
             <div className="relative group">
                 
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white font-bold cursor-pointer select-none">
-                {userName}
+                {userName[0]}
                 </div>
 
                 {/* Dropdown */}
@@ -29,7 +41,7 @@ function Navbar(){
                         📁 Past Interviews
                     </button>
 
-                    <button className="w-full text-left px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 transition">
+                    <button onClick={handleLogout} className="w-full text-left px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 transition">
                         🚪 Logout
                     </button>
 
@@ -37,7 +49,7 @@ function Navbar(){
             </div>
 
         </div>
-        </UserProvider>
+        </>
     )
 }
 

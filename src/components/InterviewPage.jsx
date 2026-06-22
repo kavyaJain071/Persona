@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
-import { QuestionsProvider } from "../context/QuestionsContext";
 import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition';
 import { useParams, useNavigate } from "react-router-dom";
 
 export default function InterviewPage(){
+    let user_id = localStorage.getItem("userid");
     const navigate = useNavigate();
 
     const { id } = useParams();
@@ -32,7 +32,7 @@ export default function InterviewPage(){
         const res = await fetch("http://localhost:5000/review", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ questionList, updatedAnswersList, id })
+            body: JSON.stringify({ questionList, updatedAnswersList, id, user_id })
         });
 
         if (res.ok){
@@ -67,7 +67,7 @@ export default function InterviewPage(){
     },[questionList]);
 
     return(
-    <QuestionsProvider value={{ questionList, totalQuestions, currentQuestion }} >
+    <>
     <div className="pt-30 min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 flex flex-col items-center px-4 py-12">
 
     
@@ -148,6 +148,6 @@ export default function InterviewPage(){
     </div>
 
     </div>
-    </QuestionsProvider>
+    </>
     )
 }

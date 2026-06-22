@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
+import { useNavigate } from "react-router-dom";
 
-function Feedback() {
+function Feedback(props) {
+    const navigate = useNavigate();
     const { sessionId } = useParams();
 
     const [feedback, setFeedback] = useState([]);
     const [loading, setLoading] = useState(true);
+
+    useEffect(()=>{
+        if (props.user_id == localStorage.getItem("userid")){
+
+        }
+        else{
+            navigate("/login");
+        }
+    })
 
     useEffect(() => {
         async function loadFeedback() {
