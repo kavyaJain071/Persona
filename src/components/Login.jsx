@@ -5,16 +5,8 @@ import { useEffect, useState } from "react";
 export default function LoginPage() {
     const navigate = useNavigate();
 
-    const {userId, setUserId, userName, setUserName, admin, setAdmin} = useUser();
+    const {userName, setUserName} = useUser();
 
-    useEffect(()=>{
-        setUserId(-1);
-        setUserName("");
-        setAdmin(false);
-        localStorage.setItem('userid', JSON.stringify(-1));
-        localStorage.setItem('username', JSON.stringify(""));
-        localStorage.setItem('admin', JSON.stringify(false));
-    }, [])
 
     const [userNameTmp, setUserNameTmp] = useState("");
     const [password, setPassword] = useState("");
@@ -25,6 +17,7 @@ export default function LoginPage() {
 
         try {
             const res = await fetch("http://localhost:5000/login", {
+                credentials: "include",
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -41,18 +34,13 @@ export default function LoginPage() {
                 setError(data.message);
                 return;
             }
-            setUserId(data.user_id)
-            setUserName(data.username)
-            setAdmin(data.admin)
 
-            localStorage.setItem('userid', JSON.stringify(data.user_id));
-            localStorage.setItem('username', JSON.stringify(data.username));
-            localStorage.setItem('admin', JSON.stringify(data.admin));
+            setUserName(data.username)
 
             navigate("/");
         } catch (err) {
             setError("Failed to connect to server");
-        }   
+        }
     }
 
     
@@ -149,6 +137,12 @@ export default function LoginPage() {
                             "
                         />
 
+                        {error && (
+                            <p className="text-red-200 text-sm text-center">
+                                {error}
+                            </p>
+                        )}
+                        
                         <button
                             type="button"
                             onClick={handleLogin}

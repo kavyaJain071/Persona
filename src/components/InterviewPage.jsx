@@ -3,7 +3,6 @@ import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognitio
 import { useParams, useNavigate } from "react-router-dom";
 
 export default function InterviewPage(){
-    let user_id = localStorage.getItem("userid");
     const navigate = useNavigate();
 
     const { id } = useParams();
@@ -30,9 +29,10 @@ export default function InterviewPage(){
         setTotalQuestions(-1);
 
         const res = await fetch("http://localhost:5000/review", {
+            credentials: "include",
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ questionList, updatedAnswersList, id, user_id })
+            body: JSON.stringify({ questionList, updatedAnswersList, id })
         });
 
         if (res.ok){

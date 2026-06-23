@@ -4,7 +4,7 @@ import os
 import google.generativeai as genai
 from dotenv import load_dotenv
 from flask_sqlalchemy import SQLAlchemy
-
+from flask import session
 from werkzeug.security import generate_password_hash, check_password_hash
 
 import json 
@@ -12,13 +12,24 @@ import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+load_dotenv()
 IST = ZoneInfo("Asia/Kolkata")
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
 
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///interview.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+app.config['SESSION_COOKIE_DOMAIN'] = False
+
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False,
+
+)
+
 db = SQLAlchemy(app)
 
 class User(db.Model):
@@ -101,7 +112,7 @@ class InterviewQuestionResult(db.Model):
 
     feedback = db.Column(db.Text)
 
-load_dotenv()
+
 
 API_KEY = os.getenv('FLASK_API_KEY')
 
@@ -141,6 +152,7 @@ def register():
 
 @app.route('/login', methods=['POST'])
 def login():
+
     data = request.get_json()
     
     username = data.get("userNameTmp")
@@ -156,11 +168,36 @@ def login():
             "message": "Invalid credentials"
         }), 401
 
+    if (user.id):
+        session["user_id"] = user.id
+        session["user_name"] = user.username
+
     return jsonify({
         "success": True,
-        "user_id": user.id,
+        "username": user.username
+    })
+
+@app.route('/me')
+def me():
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({
+            "authenticated": False
+        }), 401
+
+    user = User.query.get(user_id)
+
+    return jsonify({
+        "authenticated": True,
         "username": user.username,
-        "admin": user.admin,
+    })
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+
+    return jsonify({
+        "success": True
     })
 
 @app.route("/api/sessions")
@@ -184,10 +221,9 @@ def get_sessions():
 
 @app.route('/getquestion/<id>')
 def get_question(id):
-    print(id)
-    session = InterviewTemplate.query.get(id)
+    InterviewSession = InterviewTemplate.query.get(id)
     prompt = (
-        f"Ask exactly {session.question_count} interview questions about {session.title}. Difficulty: {session.level}"
+        f"Ask exactly {InterviewSession.question_count} interview questions about {InterviewSession.title}. Difficulty: {InterviewSession.level}"
         "Separate with <QSEP>. No numbering."
     )
     try:
@@ -204,9 +240,7 @@ def review():
     question_list = data.get("questionList")
     answer_list = data.get("updatedAnswersList")
     template_id = data.get("id")
-    user_id = data.get("user_id")
-    print("user_id:", user_id, type(user_id))
-    print("template_id:", template_id, type(template_id))
+    user_id = session.get("user_id")
 
     print(question_list)
     print(answer_list)
@@ -273,19 +307,19 @@ def review():
         }), 500
     print(feedback_list)
 
-    session = InterviewSession(
+    interview_session = InterviewSession(
         user_id=user_id,
         template_id=template_id,
         total_score=sum(item["score"] for item in feedback_list),
         max_score=len(feedback_list) * 5
     )
-    db.session.add(session)
+    db.session.add(interview_session)
     db.session.commit()
 
     for idx, item in enumerate(feedback_list):
         result = InterviewQuestionResult(
             user_id=user_id,
-            session_id=session.id,
+            session_id=interview_session.id,
             question=item["question"],
             score=item["score"],
             feedback=item["markdown_feedback"],
@@ -298,24 +332,71 @@ def review():
 
     return jsonify({
         "success": True,
-        "session_id": session.id,
+        "session_id": interview_session.id,
     }), 201
 
 
 @app.route('/feedback/<int:session_id>')
 def get_feedback(session_id):
-    results = InterviewQuestionResult.query.filter_by(
-        session_id=session_id
-    ).all()
+    session_user_id = InterviewSession.query.filter_by(
+        id = session_id
+    ).all()[0].user_id
+
+    if (str(session_user_id) == str(session.get("user_id"))):
+        results = InterviewQuestionResult.query.filter_by(
+            session_id=session_id
+        ).all()
+
+        return jsonify([
+            {
+                "question": r.question,
+                "answer": r.answer,
+                "score": r.score,
+                "markdown_feedback": r.feedback
+            }
+            for r in results
+        ])
+    return jsonify({
+        "success": False,
+    }), 401
+
+@app.route("/past-interviews")
+def past_interviews():
+    user_id = session.get("user_id")
+
+    if not user_id:
+        return jsonify([]), 401
+
+    interviews = (
+        db.session.query(
+            InterviewSession,
+            InterviewTemplate
+        )
+        .join(
+            InterviewTemplate,
+            InterviewTemplate.id == InterviewSession.template_id
+        )
+        .filter(
+            InterviewSession.user_id == user_id
+        )
+        .order_by(
+            InterviewSession.dateTime.desc()
+        )
+        .all()
+    )
 
     return jsonify([
         {
-            "question": r.question,
-            "answer": r.answer,
-            "score": r.score,
-            "markdown_feedback": r.feedback
+            "session_id": s.id,
+            "title": t.title,
+            "category": t.category,
+            "level": t.level,
+            "date": s.dateTime.strftime("%d %b %Y"),
+            "time": s.dateTime.strftime("%I:%M %p"),
+            "score": s.total_score,
+            "max_score": s.max_score
         }
-        for r in results
+        for s, t in interviews
     ])
 
 if __name__ == '__main__':

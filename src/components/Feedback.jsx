@@ -10,28 +10,28 @@ function Feedback(props) {
     const [feedback, setFeedback] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(()=>{
-        if (props.user_id == localStorage.getItem("userid")){
-
-        }
-        else{
-            navigate("/login");
-        }
-    })
 
     useEffect(() => {
-        async function loadFeedback() {
+        async function loadFeedback() {      
             try {
                 const res = await fetch(
-                    `http://localhost:5000/feedback/${sessionId}`
+                    `http://localhost:5000/feedback/${sessionId}`,
+                    {
+                        credentials: "include"
+                    }
                 );
 
-                const data = await res.json();
+                if (!res.ok) {
+                    navigate("/");
+                    return;
+                }
 
+                const data = await res.json();
                 setFeedback(data);
             }
             catch (err) {
                 console.error(err);
+                navigate("/");
             }
             finally {
                 setLoading(false);

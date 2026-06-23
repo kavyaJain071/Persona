@@ -8,35 +8,33 @@ import InterviewGrid from './components/InterviewGrid'
 import Register from './components/Register'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { UserProvider } from './context/UserContext'
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import PastInterviews from './components/PastInterviews'
 
 function App() {
   const navigate = useNavigate();
 
-  const [userId, setUserId] = useState(() => {
-    const localUserId = localStorage.getItem('userid');
-    return localUserId? JSON.parse(localUserId) : -1; 
-  });
-
-  const [userName, setUserName] = useState(() => {
-    const localUserName = localStorage.getItem('username');
-    return localUserName? JSON.parse(localUserName) : "";
-  });
-
-  const [admin, setAdmin] = useState(() => {
-    const localAdmin = localStorage.getItem('admin');
-    return localAdmin? JSON.parse(localAdmin) : false;
-  });
-
-
-  useEffect(() => {
-    if (localStorage.getItem("userid") === "-1" || !localStorage.getItem("userid") || !localStorage.getItem("username") || !localStorage.getItem("admin")){
-      navigate("/login");
+  const [userName, setUserName] = useState("");
+  useEffect(()=>{
+    if (
+        location.pathname === "/register" ||
+        location.pathname === "/login"
+    ) {
+        return;
     }
-  },[]);
-
-
-
+    (async () => {
+      const res = await fetch("http://localhost:5000/me", {
+        credentials: "include"
+      });
+      const data = await res.json();
+      if (res.ok){
+        setUserName(data.username);
+      }
+      else{
+        navigate("/login");
+      }
+    })();
+  }, [navigate])
 
   const feed = [
     {
@@ -56,14 +54,15 @@ function App() {
     }
 ]
   return (
-    <UserProvider value={{ userId, setUserId, userName, setUserName, admin, setAdmin }}>
+    <UserProvider value={{ userName, setUserName }}>
     
       <Routes>
           <Route path='/register' element={<Register />} />
           <Route path='/login' element={<Login />} />
           <Route path='/' element={<><Navbar /> <InterviewGrid /></>} />
           <Route path='/interview/:id' element={<><Navbar /> <InterviewPage /></>} />
-          <Route path='/feedback/:sessionId' element={<><Navbar /> <Feedback user_id={userId}/></>} />
+          <Route path='/feedback/:sessionId' element={<><Navbar /> <Feedback /></>} />
+          <Route path='/past-interviews' element={<><Navbar /><PastInterviews /></>} />
       </Routes>
 
     </UserProvider>
