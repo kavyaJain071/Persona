@@ -7,7 +7,8 @@ from flask_sqlalchemy import SQLAlchemy
 from flask import session
 from werkzeug.security import generate_password_hash, check_password_hash
 
-import json 
+import json
+from sqlalchemy import JSON
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -56,62 +57,218 @@ class User(db.Model):
             self.password_hash,
             password
         )
-    
-class InterviewTemplate(db.Model):
+
+class Role(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(50), nullable=False)
-    rating = db.Column(db.Float, nullable=False)
-    description = db.Column(db.String(200), nullable=False)
-    level = db.Column(db.String(20), nullable=False)
-    category = db.Column(db.String(20), nullable=False)
-    question_count = db.Column(db.Integer, default=3)
-    tags = db.Column(db.String(200), nullable=False)
-    topic_param = db.Column(db.String(100), nullable=False)
+    title = db.Column(db.String(50))
+    icon = db.Column(db.String(20))
+    description = db.Column(db.String(500))
+    beginner_topics = db.Column(db.Text)
+    individual_topics = db.Column(db.Text)
 
-
-class InterviewSession(db.Model):
+class Roadmap(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 
     user_id = db.Column(
         db.Integer,
-        db.ForeignKey('user.id'),
-        nullable = False,
-    )
-
-    template_id = db.Column(
-        db.Integer,
-        db.ForeignKey('interview_template.id'),
+        db.ForeignKey("user.id"),
         nullable=False
     )
 
-    dateTime = db.Column(db.DateTime, default=lambda: datetime.now(IST))
+    role_id = db.Column(
+        db.Integer,
+        db.ForeignKey("role.id"),
+        nullable=False
+    )
 
-    total_score = db.Column(db.Float)
-    max_score = db.Column(db.Float)
+    roadmap_json = db.Column(
+        db.JSON,
+        nullable=False
+    )
 
-class InterviewQuestionResult(db.Model):
+    created_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(IST)
+    )
+
+class RoadmapStepProgress(db.Model):
+
     id = db.Column(db.Integer, primary_key=True)
 
-    user_id = db.Column(
+    roadmap_id = db.Column(
         db.Integer,
-        db.ForeignKey('user.id'),
-        nullable = False,
+        db.ForeignKey("roadmap.id"),
+        nullable=False
     )
+
+    current = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+    step_number = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    status = db.Column(
+        db.String(20),
+        default="locked"
+    )
+
+    attempts = db.Column(
+        db.Integer,
+        default=0
+    )
+
+    best_score = db.Column(
+        db.Float,
+        default=0
+    )
+
+    completed_at = db.Column(
+        db.DateTime
+    )
+    
+class InterviewSession(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    roadmap_id = db.Column(
+        db.Integer,
+        db.ForeignKey("roadmap.id"),
+        nullable=False
+    )
+
+    current_question = db.Column(db.Integer, default=1)
+
+    total_questions = db.Column(db.Integer, default=10)
+
+    attempt_number = db.Column(
+        db.Integer,
+        default=1
+    )
+
+    step_number = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    started_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(IST)
+    )
+
+    completed_at = db.Column(
+        db.DateTime
+    )
+
+    prompt_version = db.Column(
+        db.String(20),
+        default="v1"
+    )
+
+    technical_score = db.Column(db.Float)
+
+    communication_score = db.Column(db.Float)
+
+    speech_score = db.Column(db.Float)
+
+    overall_score = db.Column(db.Float)
+
+    coding_required = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+    feedback_generated = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+    strengths = db.Column(db.JSON)
+
+    weaknesses = db.Column(db.JSON)
+
+    recommendations = db.Column(db.JSON)
+
+    passed = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+class InterviewQuestion(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
 
     session_id = db.Column(
         db.Integer,
-        db.ForeignKey('interview_session.id'),
+        db.ForeignKey("interview_session.id"),
         nullable=False
     )
 
-    question = db.Column(db.Text, nullable=False)
+    evaluation_dimensions = db.Column(
+        db.JSON
+    )
 
-    answer = db.Column(db.Text)
+    question_order = db.Column(
+        db.Integer
+    )
 
-    score = db.Column(db.Integer)
+    question_type = db.Column(
+        db.String(30)
+    )
+
+    difficulty_level = db.Column(
+        db.String(20)
+    )
+
+    question = db.Column(
+        db.Text
+    )
+
+    thinking_time = db.Column(db.Integer)
+
+    time_limit = db.Column(db.Integer)
+
+    reference_answer = db.Column(
+        db.Text
+    )
+
+    expected_answer_points = db.Column(db.JSON)
+
+    transcript = db.Column(
+        db.Text
+    )
+
+    code = db.Column(db.Text)
+
+    language = db.Column(db.String(30))
+
+    duration = db.Column(db.Float)
+
+    words = db.Column(db.Integer)
+
+    wpm = db.Column(db.Float)
+
+    filler_count = db.Column(db.Integer)
+
+    average_pause = db.Column(db.Float)
+
+    response_delay = db.Column(db.Float)
+
+    technical_score = db.Column(db.Float)
+
+    communication_score = db.Column(db.Float)
+
+    speech_score = db.Column(db.Float)
 
     feedback = db.Column(db.Text)
 
+    answered = db.Column(
+        db.Boolean,
+        default=False
+    )
 
 
 API_KEY = os.getenv('FLASK_API_KEY')
@@ -200,204 +357,992 @@ def logout():
         "success": True
     })
 
-@app.route("/api/sessions")
-def get_sessions():
-    sessions = InterviewTemplate.query.all()
+@app.route("/roadmaps")
+def dashboard():
+
+    user = User.query.filter_by(
+        id=session.get("user_id")
+    ).first()
+
+    if not user:
+        return jsonify({
+            "success": False,
+            "message": "User not found/ Login to continue"
+        }), 404
+
+    roadmaps = Roadmap.query.filter_by(
+        user_id=user.id
+    ).all()
+
+    result = []
+
+    for roadmap in roadmaps:
+
+        role = Role.query.get(
+            roadmap.role_id
+        )
+
+        result.append({
+            "roadmap_id": roadmap.id,
+            "role_title": role.title,
+            "role_icon": role.icon
+        })
+
+    return jsonify(result)
+
+@app.route("/roles")
+def get_roles():
+
+    roles = Role.query.all()
 
     return jsonify([
         {
-            "id": s.id,
-            "title": s.title,
-            "rating": s.rating,
-            "description": s.description,
-            "level": s.level,
-            "category": s.category,
-            "question_count": s.question_count,
-            "tags": s.tags,
-            "topic_param": s.topic_param
+            "id": role.id,
+            "title": role.title,
+            "description": role.description,
         }
-        for s in sessions
+        for role in roles
     ])
 
-@app.route('/getquestion/<id>')
-def get_question(id):
-    InterviewSession = InterviewTemplate.query.get(id)
-    prompt = (
-        f"Ask exactly {InterviewSession.question_count} interview questions about {InterviewSession.title}. Difficulty: {InterviewSession.level}"
-        "Separate with <QSEP>. No numbering."
-    )
-    try:
-        res = model.generate_content(prompt)
-        questions = res.text
-    except Exception:
-        questions = "Tell me about Python<QSEP>Explain OOP<QSEP>What is a list?"
-    return jsonify({"questions": questions})
+@app.route("/role/<int:id>")
+def get_role(id):
 
-@app.route('/review', methods=['POST'])
-def review():
+    role = Role.query.get_or_404(id)
+
+    return jsonify({
+        "id": role.id,
+        "title": role.title,
+        "description": role.description,
+        "beginner_topics": role.beginner_topics,
+        "individual_topics": role.individual_topics
+    })
+
+@app.route("/generate-roadmap", methods=["POST"])
+def generate_roadmap():
+
     data = request.get_json()
 
-    question_list = data.get("questionList")
-    answer_list = data.get("updatedAnswersList")
-    template_id = data.get("id")
+    role_id = data["role_id"]
     user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({
+            "success": False
+        }), 401
 
-    print(question_list)
-    print(answer_list)
+    mode = data["mode"]
 
-    qa_block = ""
+    topics = data["topics"]
 
-    for i, (q, a) in enumerate(zip(question_list, answer_list), 1):
-        qa_block += f"""
-    QUESTION {i}:
-    {q}
-
-    USER_ANSWER:
-    {a or '[NO ANSWER]'}
-
-    """
+    role = Role.query.get(role_id)
 
     prompt = f"""
-    You are an interview evaluator.
+You are an expert technical interview coach, senior software engineer,
+hiring manager, and curriculum designer.
 
-    Return ONLY valid JSON.
+Your task is to create a complete personalized interview preparation roadmap.
 
-    Each question must contain:
-    - question
-    - score
-    - markdown_feedback
+The roadmap will be used by an AI Interview Platform.
 
-    markdown_feedback must use markdown formatting:
-    - headings
-    - bullet points
-    - tables if useful
-    - bold text
+The purpose is NOT to teach everything about the role.
 
-    markdown_feedback must:
-    - use blank lines between sections
-    - use proper markdown paragraphs
-    - avoid dense text blocks
-    - add spacing between headings and listsmarkdown_feedback must:
-    - use blank lines between sections
-    - use proper markdown paragraphs
-    - avoid dense text blocks
-    - add spacing between headings and lists
-    
-    Do NOT use code fences.
-    Return a JSON array.
+The purpose is to maximize the candidate's interview readiness.
 
-    Questions:
-    {qa_block}
-    """
+--------------------------------------------------
+ROLE
+--------------------------------------------------
+
+{role.title}
+
+--------------------------------------------------
+PREPARATION MODE
+--------------------------------------------------
+
+{mode}
+
+--------------------------------------------------
+SELECTED TOPICS
+--------------------------------------------------
+
+{json.dumps(topics, indent=2)}
+
+--------------------------------------------------
+ROADMAP REQUIREMENTS
+--------------------------------------------------
+
+Create a realistic roadmap.
+
+The roadmap must:
+
+1. Follow a logical learning order.
+2. Focus on interview preparation.
+3. Cover all selected topics.
+4. Prioritize concepts frequently asked in interviews.
+5. Include revision checkpoints.
+6. Include interview checkpoints.
+7. Include coding checkpoints whenever appropriate.
+
+--------------------------------------------------
+FOR EACH STEP
+--------------------------------------------------
+
+Generate:
+
+- step_number
+- title
+- objective
+- estimated_duration
+
+For each topic generate:
+
+- name
+- language_used
+- what_to_study
+- key_concepts
+- common_mistakes
+- interview_focus
+
+--------------------------------------------------
+EVALUATION DESIGN
+--------------------------------------------------
+
+For each step generate:
+
+- evaluation_dimensions
+
+Examples:
+
+DSA:
+- Problem Solving
+- Complexity Analysis
+- Communication
+- Code Quality
+
+DBMS:
+- SQL Knowledge
+- Database Design
+- Query Optimization
+
+System Design:
+- Scalability
+- Tradeoffs
+- Communication
+
+--------------------------------------------------
+CODING ROUND POLICY
+--------------------------------------------------
+
+For each step determine:
+
+- applicable
+- recommended_difficulty
+- evaluation_criteria
+
+DO NOT generate coding questions.
+
+--------------------------------------------------
+INTERVIEW GENERATION GUIDANCE
+--------------------------------------------------
+
+Provide guidance for future interview generation.
+
+--------------------------------------------------
+COMPLETION CRITERIA
+--------------------------------------------------
+
+Generate:
+
+- passing_score
+- completion_requirements
+
+--------------------------------------------------
+OUTPUT
+--------------------------------------------------
+
+Return ONLY valid JSON.
+
+No markdown.
+No explanations.
+No code fences.
+
+{{
+    "role": "",
+    "estimated_total_duration": "",
+    "roadmap": [
+        {{
+            "step_number": 1,
+            "title": "",
+            "objective": "",
+            "estimated_duration": "",
+
+            "topics": [
+                {{
+                    "name": "",
+                    "language_used": "",
+                    "what_to_study": [],
+                    "key_concepts": [],
+                    "common_mistakes": [],
+                    "interview_focus": []
+                }}
+            ],
+
+            "evaluation_dimensions": [],
+
+            "coding_round_policy": {{
+                "applicable": true,
+                "recommended_difficulty": "",
+                "evaluation_criteria": []
+            }},
+
+            "interview_generation_guidance": [],
+
+            "passing_score": 75,
+
+            "completion_requirements": []
+        }}
+    ]
+}}
+"""
 
     try:
         res = model.generate_content(prompt)
-        feedback_text = res.text
-    except Exception:
-        feedback_text = qa_block
 
-    feedback_text = feedback_text.replace("```json", "").replace("```", "").strip()
-    try:
-        feedback_list = json.loads(feedback_text)
-        print(feedback_text)
-    except json.JSONDecodeError:
-        return jsonify({
-            "success": False,
-            "message": "Invalid AI response"
-        }), 500
-    print(feedback_list)
-
-    interview_session = InterviewSession(
-        user_id=user_id,
-        template_id=template_id,
-        total_score=sum(item["score"] for item in feedback_list),
-        max_score=len(feedback_list) * 5
-    )
-    db.session.add(interview_session)
-    db.session.commit()
-
-    for idx, item in enumerate(feedback_list):
-        result = InterviewQuestionResult(
-            user_id=user_id,
-            session_id=interview_session.id,
-            question=item["question"],
-            score=item["score"],
-            feedback=item["markdown_feedback"],
-            answer=answer_list[idx] if idx < len(answer_list) else ""
+        roadmap_text = (
+            res.text
+            .replace("```json", "")
+            .replace("```", "")
+            .strip()
         )
 
-        db.session.add(result)
+        roadmap_dict = json.loads(roadmap_text)
 
+    except Exception as e:
+
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+    roadmap = Roadmap(
+        user_id=user_id,
+        role_id=role_id,
+        roadmap_json=roadmap_dict
+    )
+
+    db.session.add(roadmap)
     db.session.commit()
 
     return jsonify({
         "success": True,
-        "session_id": interview_session.id,
-    }), 201
+        "roadmap_id": roadmap.id
+    })
 
+@app.route("/roadmap/<int:id>")
+def get_roadmap(id):
 
-@app.route('/feedback/<int:session_id>')
-def get_feedback(session_id):
-    session_user_id = InterviewSession.query.filter_by(
-        id = session_id
-    ).all()[0].user_id
+    roadmap = Roadmap.query.get_or_404(id)
 
-    if (str(session_user_id) == str(session.get("user_id"))):
-        results = InterviewQuestionResult.query.filter_by(
-            session_id=session_id
-        ).all()
+    if roadmap.user_id != session.get("user_id"):
+        return jsonify({
+            "success": False
+        }), 401
 
-        return jsonify([
-            {
-                "question": r.question,
-                "answer": r.answer,
-                "score": r.score,
-                "markdown_feedback": r.feedback
-            }
-            for r in results
-        ])
     return jsonify({
-        "success": False,
-    }), 401
+        "id": roadmap.id,
+        "roadmap": roadmap.roadmap_json
+    })
 
-@app.route("/past-interviews")
-def past_interviews():
+@app.route("/generate-interview", methods=["POST"])
+def generate_interview():
+    data = request.get_json()
+    print(data)
+    roadmap_id = data["roadmap_id"]
+    step_number = data["step_number"]
+
     user_id = session.get("user_id")
 
-    if not user_id:
-        return jsonify([]), 401
+    roadmap = Roadmap.query.get_or_404(roadmap_id)
 
-    interviews = (
-        db.session.query(
-            InterviewSession,
-            InterviewTemplate
+    if roadmap.user_id != user_id:
+        return jsonify({
+            "success": False
+        }), 401
+    
+    roadmap_json = roadmap.roadmap_json
+
+    step = None
+
+    for s in roadmap_json["roadmap"]:
+        if s["step_number"] == step_number:
+            step = s
+            break
+
+    if not step:
+        return jsonify({
+            "success": False,
+            "message": "Step not found"
+        }), 404
+        
+    prompt = f"""
+    You are a Senior Software Engineering Interviewer.
+
+    You are conducting an interview for ONE roadmap step.
+
+    The roadmap step is:
+
+    {json.dumps(step, indent=2)}
+
+    --------------------------------------------
+
+    Generate EXACTLY 10 interview questions.
+
+    Question distribution:
+
+    6 Technical
+
+    2 Scenario Based
+
+    1 Behavioural
+
+    1 Rapid Fire
+
+    Difficulty should gradually increase.
+
+    Questions must evaluate the following dimensions:
+
+    {json.dumps(step["evaluation_dimensions"], indent=2)}
+
+    Coding Round Policy:
+
+    {json.dumps(step["coding_round_policy"], indent=2)}
+
+    Every question must contain:
+
+    - order
+    - question_type
+        Possible values:
+        - technical
+        - coding
+        - behavioral
+        - scenario
+        - rapid_fire
+    - difficulty
+    - question
+    - thinking_time(in sec)
+    - time_limit(in sec)
+    - evaluation_dimensions
+    - reference_answer
+    - expected_answer_points
+
+    reference_answer should be an ideal interview answer suitable for a senior interviewer.
+    expected_answer_points should contain only concise bullet points representing the essential concepts expected from the candidate.
+
+    if the question type is a mix of coading and other thing then prefer coading.
+
+    For coding questions:
+
+        reference_answer should contain ONLY the code.
+
+        Do NOT wrap it in markdown.
+
+        Do NOT use ```cpp.
+
+        Return it as a JSON string with escaped newlines.
+
+    Return ONLY JSON.
+
+    {{
+        "questions":[
+            {{
+                "order":1,
+                "question_type":"",
+                "difficulty":"",
+                "question":"",
+                "thinking_time":0,
+                "time_limit":0,
+                "evaluation_dimensions":[],
+                "reference_answer":"",
+                "expected_answer_points":[]
+            }}
+        ]
+    }}
+    """
+    res = model.generate_content(prompt)
+
+    text = (
+        res.text
+        .replace("```json","")
+        .replace("```","")
+        .strip()
+    )
+
+    print(text)
+
+    questions = json.loads(text)["questions"]
+
+    session_obj = InterviewSession(
+
+        roadmap_id=roadmap.id,
+
+        step_number=step_number
+
+    )
+
+    db.session.add(session_obj)
+
+    db.session.commit()
+
+    for q in questions:
+
+        question = InterviewQuestion(
+
+            session_id=session_obj.id,
+
+            question_order=q["order"],
+
+            question_type=q["question_type"],
+
+            difficulty_level=q["difficulty"],
+
+            question=q["question"],
+
+            thinking_time=q["thinking_time"],
+            
+            time_limit=q["time_limit"],
+
+            reference_answer=q["reference_answer"],
+
+            evaluation_dimensions=q["evaluation_dimensions"],
+
+            expected_answer_points=q["expected_answer_points"]
+
         )
-        .join(
-            InterviewTemplate,
-            InterviewTemplate.id == InterviewSession.template_id
-        )
-        .filter(
-            InterviewSession.user_id == user_id
-        )
-        .order_by(
-            InterviewSession.dateTime.desc()
-        )
+
+        db.session.add(question)
+
+    db.session.commit()
+
+    return jsonify({
+
+        "success": True,
+
+        "session_id": session_obj.id
+
+    })
+
+@app.route("/interview/<int:session_id>")
+def get_interview(session_id):
+
+    interview = InterviewSession.query.get(session_id)
+
+    if not interview:
+        return jsonify({
+            "success": False,
+            "message": "Interview not found"
+        }), 404
+
+    questions = (
+        InterviewQuestion.query
+        .filter_by(session_id=session_id)
+        .order_by(InterviewQuestion.question_order)
         .all()
     )
 
-    return jsonify([
-        {
-            "session_id": s.id,
-            "title": t.title,
-            "category": t.category,
-            "level": t.level,
-            "date": s.dateTime.strftime("%d %b %Y"),
-            "time": s.dateTime.strftime("%I:%M %p"),
-            "score": s.total_score,
-            "max_score": s.max_score
+    return jsonify({
+        "success": True,
+        "session_id": interview.id,
+        "step_number": interview.step_number,
+        "questions": [
+            {
+                "id": q.id,
+                "order": q.question_order,
+                "type": q.question_type,
+                "difficulty": q.difficulty_level,
+                "question": q.question
+            }
+            for q in questions
+        ]
+    })
+
+@app.route("/interview/<int:session_id>/current")
+def current_question(session_id):
+
+    session = InterviewSession.query.get_or_404(session_id)
+
+    question = InterviewQuestion.query.filter_by(
+        session_id=session_id,
+        question_order=session.current_question
+    ).first_or_404()
+
+    return jsonify({
+
+        "question_number": session.current_question,
+
+        "total_questions": session.total_questions,
+
+        "question": {
+
+            "id": question.id,
+
+            "question": question.question,
+
+            "question_type": question.question_type,
+
+            "difficulty": question.difficulty_level,
+
+            "thinking_time": question.thinking_time,
+
+            "time_limit": question.time_limit
+
         }
-        for s, t in interviews
-    ])
+
+    })
+
+@app.route("/interview/<int:session_id>/answer", methods=["POST"])
+def submit_answer(session_id):
+
+    session = InterviewSession.query.get_or_404(session_id)
+
+    data = request.get_json()
+
+    question = InterviewQuestion.query.filter_by(
+        id=data["question_id"],
+        session_id=session_id
+    ).first_or_404()
+
+    speech = data.get("speech_metrics") or {}
+
+    # -------------------------
+    # Save Answer
+    # -------------------------
+
+    question.transcript = data.get("transcript")
+
+    question.code = data.get("code")
+
+    question.language = data.get("language")
+
+    question.duration = speech.get("duration")
+
+    question.words = speech.get("words")
+
+    question.wpm = speech.get("wpm")
+
+    question.filler_count = speech.get("fillerCount")
+
+    question.average_pause = speech.get("averagePause")
+
+    question.response_delay = speech.get("responseDelay")
+
+    question.answered = True
+
+    # -------------------------
+    # Next Question
+    # -------------------------
+
+    session.current_question += 1
+
+    db.session.commit()
+
+    if session.current_question > session.total_questions:
+
+        session.completed_at = datetime.now(IST)
+
+        db.session.commit()
+
+        return jsonify({
+
+            "finished": True
+
+        })
+
+    next_question = InterviewQuestion.query.filter_by(
+
+        session_id=session_id,
+
+        question_order=session.current_question
+
+    ).first()
+
+    return jsonify({
+
+        "finished": False,
+
+        "question_number": session.current_question,
+
+        "total_questions": session.total_questions,
+
+        "next_question": {
+
+            "id": next_question.id,
+
+            "question": next_question.question,
+
+            "question_type": next_question.question_type,
+
+            "difficulty": next_question.difficulty_level
+
+        }
+
+    })
+
+@app.route("/interview/<int:session_id>/feedback", methods=["GET"])
+def interview_feedback(session_id):
+
+    user_id = session.get("user_id")
+
+    interview_session = InterviewSession.query.get_or_404(session_id)
+
+    roadmap = Roadmap.query.get(interview_session.roadmap_id)
+
+    if roadmap.user_id != user_id:
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized"
+        }), 401
+
+    # ---------------------------------------------------------
+    # Already evaluated?
+    # ---------------------------------------------------------
+
+    if interview_session.feedback_generated:
+
+        return jsonify({
+            "success": True,
+            "cached": True,
+            "overall_score": interview_session.overall_score,
+            "technical_score": interview_session.technical_score,
+            "communication_score": interview_session.communication_score,
+            "speech_score": interview_session.speech_score,
+            "passed": interview_session.passed,
+            "strengths": interview_session.strengths,
+            "weaknesses": interview_session.weaknesses,
+            "recommendations": interview_session.recommendations,
+            "questions": [
+                {
+                    "order": q.question_order,
+                    "question": q.question,
+                    "technical_score": q.technical_score,
+                    "communication_score": q.communication_score,
+                    "speech_score": q.speech_score,
+                    "feedback": q.feedback
+                }
+                for q in InterviewQuestion.query.filter_by(
+                    session_id=session_id
+                ).order_by(
+                    InterviewQuestion.question_order
+                )
+            ]
+        })
+
+    # ---------------------------------------------------------
+    # Fetch all questions
+    # ---------------------------------------------------------
+
+    questions = InterviewQuestion.query.filter_by(
+        session_id=session_id
+    ).order_by(
+        InterviewQuestion.question_order
+    ).all()
+
+    # ---------------------------------------------------------
+    # Build Prompt
+    # ---------------------------------------------------------
+
+    prompt = """
+You are a Senior Software Engineering Interviewer at Google.
+
+Evaluate the following interview.
+
+The candidate answered 10 interview questions.
+
+For EACH question evaluate:
+
+1. Technical Accuracy (0-100)
+
+2. Communication (0-100)
+
+3. Speech Quality (0-100)
+
+Speech quality should consider:
+
+- speaking speed
+- filler words
+- response length
+- confidence
+- clarity
+
+Do NOT be overly generous.
+
+A score above 90 should be rare.
+
+---------------------------------------------------
+
+For every question return:
+
+technical_score
+
+communication_score
+
+speech_score
+
+feedback
+
+---------------------------------------------------
+
+After all questions generate:
+
+technical_score
+
+communication_score
+
+speech_score
+
+overall_score
+
+passed
+
+strengths (5)
+
+weaknesses (5)
+
+recommendations (5)
+
+---------------------------------------------------
+
+Return ONLY JSON.
+
+Format:
+
+{
+    "questions":[
+        {
+            "question_order":1,
+            "technical_score":82,
+            "communication_score":80,
+            "speech_score":78,
+            "feedback":"..."
+        }
+    ],
+
+    "overall":{
+
+        "technical_score":83,
+
+        "communication_score":80,
+
+        "speech_score":79,
+
+        "overall_score":81,
+
+        "passed":true,
+
+        "strengths":[
+            ""
+        ],
+
+        "weaknesses":[
+            ""
+        ],
+
+        "recommendations":[
+            ""
+        ]
+    }
+}
+
+"""
+
+    # ---------------------------------------------------------
+    # Append Questions
+    # ---------------------------------------------------------
+
+    for q in questions:
+
+        prompt += f"""
+
+========================================================
+
+QUESTION {q.question_order}
+
+Question:
+
+{q.question}
+
+Question Type:
+
+{q.question_type}
+
+Difficulty:
+
+{q.difficulty_level}
+
+Evaluation Dimensions:
+
+{json.dumps(q.evaluation_dimensions, indent=2)}
+
+Expected Answer Points:
+
+{json.dumps(q.expected_answer_points, indent=2)}
+
+--------------------------------------------------------
+
+Candidate Answer
+
+{{q.transcript || q.code || "No answer Provided"}}
+
+--------------------------------------------------------
+
+Speech Metrics
+
+Duration:
+{q.duration}
+
+Words:
+{q.words}
+
+WPM:
+{q.wpm}
+
+Fillers:
+{q.filler_count}
+
+Average Pause:
+{q.average_pause}
+
+========================================================
+
+"""
+
+    # ---------------------------------------------------------
+    # Gemini
+    # ---------------------------------------------------------
+
+    response = model.generate_content(prompt)
+
+    text = (
+        response.text
+        .replace("```json", "")
+        .replace("```", "")
+        .strip()
+    )
+
+    feedback = json.loads(text)
+
+    # ---------------------------------------------------------
+    # Save Question Feedback
+    # ---------------------------------------------------------
+
+    for result in feedback["questions"]:
+
+        question = InterviewQuestion.query.filter_by(
+
+            session_id=session_id,
+
+            question_order=result["question_order"]
+
+        ).first()
+
+        if question is None:
+            continue
+
+        question.technical_score = result["technical_score"]
+
+        question.communication_score = result["communication_score"]
+
+        question.speech_score = result["speech_score"]
+
+        question.feedback = result["feedback"]
+
+    # ---------------------------------------------------------
+    # Save Overall Scores
+    # ---------------------------------------------------------
+
+    overall = feedback["overall"]
+
+    interview_session.technical_score = overall["technical_score"]
+
+    interview_session.communication_score = overall["communication_score"]
+
+    interview_session.speech_score = overall["speech_score"]
+
+    interview_session.overall_score = overall["overall_score"]
+
+    interview_session.passed = overall["passed"]
+
+    interview_session.strengths = overall["strengths"]
+
+    interview_session.weaknesses = overall["weaknesses"]
+
+    interview_session.recommendations = overall["recommendations"]
+
+    interview_session.feedback_generated = True
+
+    interview_session.completed_at = datetime.now(IST)
+
+    db.session.commit()
+
+    # ---------------------------------------------------------
+    # Return Feedback
+    # ---------------------------------------------------------
+
+    return jsonify({
+
+        "success": True,
+
+        "cached": False,
+
+        "overall_score": interview_session.overall_score,
+
+        "technical_score": interview_session.technical_score,
+
+        "communication_score": interview_session.communication_score,
+
+        "speech_score": interview_session.speech_score,
+
+        "passed": interview_session.passed,
+
+        "strengths": interview_session.strengths,
+
+        "weaknesses": interview_session.weaknesses,
+
+        "recommendations": interview_session.recommendations,
+
+        "questions": [
+
+            {
+
+                "order": q.question_order,
+
+                "question": q.question,
+
+                "question_type": q.question_type,
+
+                "difficulty": q.difficulty_level,
+
+                "technical_score": q.technical_score,
+
+                "communication_score": q.communication_score,
+
+                "speech_score": q.speech_score,
+
+                "feedback": q.feedback
+
+            }
+
+            for q in InterviewQuestion.query.filter_by(
+
+                session_id=session_id
+
+            ).order_by(
+
+                InterviewQuestion.question_order
+
+            )
+
+        ]
+
+    })
+
 
 if __name__ == '__main__':
     with app.app_context():

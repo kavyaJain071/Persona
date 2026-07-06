@@ -1,8 +1,25 @@
 import { useEffect, useState } from "react";
 import InterviewCard from "./InterviewCard";
+import { useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import useUser from "../context/UserContext";
 
 function InterviewGrid() {
+    const navigate = useNavigate();
     const [sessions, setSessions] = useState([])
+    const { username } = useParams()
+    const { userName, setUserName } = useUser();
+
+    useEffect(()=>{
+        if (!username){
+            navigate(`/${userName}`)
+        }
+        else{
+            if (username != userName){
+                navigate("/login")
+            }
+        }
+    }, [])
 
     useEffect(()=>{
         fetch("http://localhost:5000/api/sessions")
@@ -16,12 +33,8 @@ function InterviewGrid() {
             {/* Header */}
             <div className="max-w-7xl mx-auto mb-14">
 
-                <p className="text-sm tracking-wide uppercase text-neutral-400 mb-3">
-                    AI Interview Sessions
-                </p>
-
                 <h1 className="text-4xl font-semibold tracking-tight text-neutral-800">
-                    Choose Your Interview
+                    Choose Your Role
                 </h1>
 
                 <p className="text-neutral-500 mt-3 text-lg">

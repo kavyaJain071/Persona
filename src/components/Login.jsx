@@ -1,18 +1,18 @@
 import { useNavigate } from "react-router-dom";
-import useUser, { UserProvider } from "../context/UserContext";
-import { useEffect, useState } from "react";
+import useUser from "../context/UserContext";
+import { useState } from "react";
 
 export default function LoginPage() {
     const navigate = useNavigate();
 
-    const {userName, setUserName} = useUser();
-
+    const { userName, setUserName } = useUser();
 
     const [userNameTmp, setUserNameTmp] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
 
-    const handleLogin = async () => {
+    const handleLogin = async (e) => {
+        e.preventDefault(); // Prevent page refresh
         setError("");
 
         try {
@@ -35,25 +35,19 @@ export default function LoginPage() {
                 return;
             }
 
-            setUserName(data.username)
-
+            setUserName(data.username);
             navigate("/");
         } catch (err) {
             setError("Failed to connect to server");
         }
-    }
-
-    
+    };
 
     return (
-        <>
         <div className="min-h-screen bg-[#f4f6fb] flex items-center justify-center px-6">
-
             <div className="w-full max-w-5xl grid lg:grid-cols-[1fr_360px] gap-8 items-center">
 
                 {/* Left Side */}
                 <div className="hidden md:block max-w-md">
-
                     <div className="text-2xl font-bold text-blue-400 mb-5">
                         Persona
                     </div>
@@ -68,7 +62,6 @@ export default function LoginPage() {
                         but feels like one — a voice shaped to guide,
                         challenge, and converse.
                     </p>
-
                 </div>
 
                 {/* Login Card */}
@@ -90,7 +83,6 @@ export default function LoginPage() {
                         to-[#2563eb]
                     "
                 >
-
                     <h3 className="text-center text-xl font-semibold mb-2">
                         Welcome Back
                     </h3>
@@ -99,8 +91,7 @@ export default function LoginPage() {
                         Log in to continue
                     </p>
 
-                    <div className="space-y-4">
-
+                    <form onSubmit={handleLogin} className="space-y-4">
                         <input
                             type="text"
                             placeholder="Username"
@@ -142,10 +133,9 @@ export default function LoginPage() {
                                 {error}
                             </p>
                         )}
-                        
+
                         <button
-                            type="button"
-                            onClick={handleLogin}
+                            type="submit"
                             className="
                                 w-full
                                 py-3
@@ -159,21 +149,19 @@ export default function LoginPage() {
                         >
                             Login
                         </button>
-
-                    </div>
+                    </form>
 
                     <div className="mt-7 text-center text-sm text-blue-100">
                         Don't have an account?{" "}
-                        <span onClick={() => navigate("/register")} className="font-medium text-white cursor-pointer hover:underline">
+                        <span
+                            onClick={() => navigate("/register")}
+                            className="font-medium text-white cursor-pointer hover:underline"
+                        >
                             Register
                         </span>
                     </div>
-
                 </div>
-
             </div>
-
         </div>
-        </>
     );
 }
