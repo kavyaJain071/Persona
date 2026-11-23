@@ -2,12 +2,15 @@ import { useState } from "react";
 import { UserProvider } from "../context/UserContext";
 import { useNavigate } from "react-router-dom";
 import useUser from "../context/UserContext";
+import LoadingScreen from "./LoadingScreen";
 
-function Navbar(){
+function Navbar({ isLoggingOut, setIsLoggingOut }){
     const navigate = useNavigate();
     const { userName, setUserName } = useUser();
 
     const handleLogout = async () => {
+        setIsLoggingOut(true);
+       
         const res = await fetch(
             "http://localhost:5000/logout",
             {
@@ -21,11 +24,17 @@ function Navbar(){
         if (data.success) {
             setUserName("");
             navigate("/login");
+            setIsLoggingOut(false);
+        }
+        else{
+            setIsLoggingOut(false);
         }
     };
 
     return(
         <>
+        
+        
         <div className="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-8 py-4 bg-white/80 backdrop-blur-xl border-b border-gray-200">
 
             <div onClick={()=>{navigate("/")}} className="cursor-pointer text-2xl font-bold text-gray-800">
@@ -57,6 +66,7 @@ function Navbar(){
             </div>
 
         </div>
+        
         </>
     )
 }

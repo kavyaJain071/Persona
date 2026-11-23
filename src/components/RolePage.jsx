@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import useUser from "../context/UserContext";
+import LoadingScreen from "./LoadingScreen";
 
 function RolePage() {
     const navigate = useNavigate();
     const { id } = useParams();
+
+    const [loading, setLoading] = useState(false);
 
     const [role, setRole] = useState(null);
     const [mode, setMode] = useState("beginner");
@@ -16,6 +19,7 @@ function RolePage() {
     const [individualTopics, setIndividualTopics] = useState([]);
 
     const handleContinue = async () => {
+        setLoading(true);
 
         let payloadTopics = {};
 
@@ -32,6 +36,12 @@ function RolePage() {
                     payloadTopics[topic] = topicLanguages[topic];
                 }
             });
+        } else if (mode === "ready") {
+
+            [...beginnerTopics, ...individualTopics].forEach(({ topic }) => {
+                payloadTopics[topic] = null;
+            });
+
         }
 
         const res = await fetch(
@@ -131,13 +141,6 @@ function RolePage() {
         fetchRole();
 
     }, [id]);
-    if (!role) {
-        return (
-            <div className="min-h-screen bg-[#f5f5f4] flex items-center justify-center">
-                Loading...
-            </div>
-        );
-    }
 
     const toggleTopic = (topic) => {
 
@@ -171,6 +174,16 @@ function RolePage() {
             return [...prev, topic];
         });
     };
+
+    if (!role) {
+        return (
+            <LoadingScreen />
+        );
+    }
+
+    if (loading){
+        return <LoadingScreen title="Preparing your Roadmap..."></LoadingScreen>;
+    }
 
     return (
         <div className="min-h-screen bg-[#f5f5f4] px-6 py-28">

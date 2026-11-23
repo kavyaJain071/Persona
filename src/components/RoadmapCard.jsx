@@ -64,25 +64,52 @@ function RoadmapCard({ roadmap }) {
 
             </div>
 
-            <button
-                onClick={() =>
-                    navigate(
-                        `/roadmap/${roadmap.roadmap_id}`
-                    )
-                }
-                className="
-                    mt-6
-                    w-full
-                    py-3
-                    bg-indigo-600
-                    text-white
-                    rounded-xl
-                    hover:bg-indigo-700
-                    transition
-                "
-            >
-                Continue
-            </button>
+            <div className="mt-6 flex gap-3">
+
+                <button
+                    onClick={() =>
+                        navigate("/past-interviews", {
+                            state: {
+                                roadmapId: roadmap.roadmap_id,
+                                roadmapStepId: -1,
+                            },
+                        })
+                    }
+                    className="
+                        flex-1
+                        py-3
+                        border
+                        border-gray-300
+                        bg-white
+                        text-gray-700
+                        rounded-xl
+                        hover:bg-gray-50
+                        transition
+                    "
+                >
+                    Past Interviews
+                </button>
+
+                <button
+                    onClick={() =>
+                        navigate(
+                            `/roadmap/${roadmap.roadmap_id}`
+                        )
+                    }
+                    className="
+                        flex-1
+                        py-3
+                        bg-indigo-600
+                        text-white
+                        rounded-xl
+                        hover:bg-indigo-700
+                        transition
+                    "
+                >
+                    Continue
+                </button>
+
+            </div>
 
         </div>
     );

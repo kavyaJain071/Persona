@@ -10,10 +10,12 @@ export default function LoginPage() {
     const [userNameTmp, setUserNameTmp] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
 
     const handleLogin = async (e) => {
         e.preventDefault(); // Prevent page refresh
         setError("");
+        setLoading(true);
 
         try {
             const res = await fetch("http://localhost:5000/login", {
@@ -39,6 +41,9 @@ export default function LoginPage() {
             navigate("/");
         } catch (err) {
             setError("Failed to connect to server");
+        }
+        finally{
+            setLoading(false);
         }
     };
 
@@ -147,7 +152,7 @@ export default function LoginPage() {
                                 transition
                             "
                         >
-                            Login
+                            {loading ? "Logging in..." : "Login"}
                         </button>
                     </form>
 

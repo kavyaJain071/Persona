@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import RoleGrid from "./RoleGrid";
 import useUser from "../context/UserContext";
 import RoadmapCard from "./RoadmapCard";
+import Navbar from "./Navbar";
 
 function Dashboard() {
 
@@ -10,7 +11,6 @@ function Dashboard() {
     const [roadmaps, setRoadmaps] = useState([]);
 
     useEffect(() => {
-
         fetch(
             "http://localhost:5000/roadmaps",
             {

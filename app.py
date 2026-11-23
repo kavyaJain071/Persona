@@ -13,11 +13,12 @@ from sqlalchemy import JSON
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import time
 load_dotenv()
 IST = ZoneInfo("Asia/Kolkata")
 
 app = Flask(__name__)
-CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
+
 
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///interview.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
@@ -86,6 +87,10 @@ class Roadmap(db.Model):
         nullable=False
     )
 
+    current_step = db.Column(
+        db.Integer, default=1
+    )
+
     created_at = db.Column(
         db.DateTime,
         default=lambda: datetime.now(IST)
@@ -101,29 +106,14 @@ class RoadmapStepProgress(db.Model):
         nullable=False
     )
 
-    current = db.Column(
-        db.Boolean,
-        default=False
-    )
-
     step_number = db.Column(
         db.Integer,
         nullable=False
     )
 
-    status = db.Column(
-        db.String(20),
-        default="locked"
-    )
-
-    attempts = db.Column(
-        db.Integer,
-        default=0
-    )
-
-    best_score = db.Column(
-        db.Float,
-        default=0
+    progress_info = db.Column(
+        db.String,
+        default = "",
     )
 
     completed_at = db.Column(
@@ -140,19 +130,14 @@ class InterviewSession(db.Model):
         nullable=False
     )
 
-    current_question = db.Column(db.Integer, default=1)
-
-    total_questions = db.Column(db.Integer, default=10)
-
-    attempt_number = db.Column(
-        db.Integer,
-        default=1
-    )
-
     step_number = db.Column(
         db.Integer,
         nullable=False
     )
+
+    current_question = db.Column(db.Integer, default=1)
+
+    total_questions = db.Column(db.Integer, default=10)
 
     started_at = db.Column(
         db.DateTime,
@@ -163,11 +148,6 @@ class InterviewSession(db.Model):
         db.DateTime
     )
 
-    prompt_version = db.Column(
-        db.String(20),
-        default="v1"
-    )
-
     technical_score = db.Column(db.Float)
 
     communication_score = db.Column(db.Float)
@@ -175,11 +155,6 @@ class InterviewSession(db.Model):
     speech_score = db.Column(db.Float)
 
     overall_score = db.Column(db.Float)
-
-    coding_required = db.Column(
-        db.Boolean,
-        default=False
-    )
 
     feedback_generated = db.Column(
         db.Boolean,
@@ -240,22 +215,6 @@ class InterviewQuestion(db.Model):
     transcript = db.Column(
         db.Text
     )
-
-    code = db.Column(db.Text)
-
-    language = db.Column(db.String(30))
-
-    duration = db.Column(db.Float)
-
-    words = db.Column(db.Integer)
-
-    wpm = db.Column(db.Float)
-
-    filler_count = db.Column(db.Integer)
-
-    average_pause = db.Column(db.Float)
-
-    response_delay = db.Column(db.Float)
 
     technical_score = db.Column(db.Float)
 
@@ -352,7 +311,7 @@ def me():
 @app.route('/logout', methods=['POST'])
 def logout():
     session.clear()
-
+    time.sleep(0.5)
     return jsonify({
         "success": True
     })
@@ -629,6 +588,16 @@ No code fences.
     )
 
     db.session.add(roadmap)
+    db.session.flush()      # Gets roadmap.id without committing
+
+    for step in roadmap_dict["roadmap"]:
+        db.session.add(
+            RoadmapStepProgress(
+                roadmap_id=roadmap.id,
+                step_number=step["step_number"]
+            )
+        )
+
     db.session.commit()
 
     return jsonify({
@@ -648,7 +617,8 @@ def get_roadmap(id):
 
     return jsonify({
         "id": roadmap.id,
-        "roadmap": roadmap.roadmap_json
+        "roadmap": roadmap.roadmap_json,
+        "current_step": roadmap.current_step,
     })
 
 @app.route("/generate-interview", methods=["POST"])
@@ -666,7 +636,19 @@ def generate_interview():
         return jsonify({
             "success": False
         }), 401
-    
+
+    interviews = InterviewSession.query.filter_by(roadmap_id= roadmap_id).all()
+
+    for interview in interviews:
+        if (interview and interview.current_question <= interview.total_questions):
+            return jsonify({
+
+                "success": True,
+
+                "session_id": interview.id
+
+            })
+
     roadmap_json = roadmap.roadmap_json
 
     step = None
@@ -681,6 +663,18 @@ def generate_interview():
             "success": False,
             "message": "Step not found"
         }), 404
+
+    progress = RoadmapStepProgress.query.filter_by(
+        roadmap_id=roadmap.id,
+        step_number=step_number
+    ).first()
+
+    past_feedback=""
+
+    if progress is None or progress.progress_info == "":
+        past_feedback = "Not given any interview yet"
+    else:
+        past_feedback = progress.progress_info
         
     prompt = f"""
     You are a Senior Software Engineering Interviewer.
@@ -692,6 +686,10 @@ def generate_interview():
     {json.dumps(step, indent=2)}
 
     --------------------------------------------
+
+    The past interview feedback is:
+
+    {past_feedback}
 
     Generate EXACTLY 10 interview questions.
 
@@ -748,7 +746,9 @@ def generate_interview():
 
         Return it as a JSON string with escaped newlines.
 
-    Return ONLY JSON.
+    Return ONLY valid JSON.
+    Escape all backslashes according to the JSON specification.
+    Do not include markdown fences.
 
     {{
         "questions":[
@@ -829,7 +829,7 @@ def generate_interview():
 
     })
 
-@app.route("/interview/<int:session_id>")
+@app.route("/fetch_interview/<int:session_id>")
 def get_interview(session_id):
 
     interview = InterviewSession.query.get(session_id)
@@ -863,7 +863,7 @@ def get_interview(session_id):
         ]
     })
 
-@app.route("/interview/<int:session_id>/current")
+@app.route("/fetch_interview/<int:session_id>/current")
 def current_question(session_id):
 
     session = InterviewSession.query.get_or_404(session_id)
@@ -917,21 +917,7 @@ def submit_answer(session_id):
 
     question.transcript = data.get("transcript")
 
-    question.code = data.get("code")
-
     question.language = data.get("language")
-
-    question.duration = speech.get("duration")
-
-    question.words = speech.get("words")
-
-    question.wpm = speech.get("wpm")
-
-    question.filler_count = speech.get("fillerCount")
-
-    question.average_pause = speech.get("averagePause")
-
-    question.response_delay = speech.get("responseDelay")
 
     question.answered = True
 
@@ -992,7 +978,16 @@ def interview_feedback(session_id):
 
     interview_session = InterviewSession.query.get_or_404(session_id)
 
+    if (interview_session.current_question < interview_session.total_questions):
+        return jsonify({
+            "success": False,
+            "message": "interviewIncomplete"
+        })
+    
+
     roadmap = Roadmap.query.get(interview_session.roadmap_id)
+
+    roadmap_step = RoadmapStepProgress.query.filter_by(roadmap_id=roadmap.id, step_number=interview_session.step_number).first()
 
     if roadmap.user_id != user_id:
         return jsonify({
@@ -1009,6 +1004,8 @@ def interview_feedback(session_id):
         return jsonify({
             "success": True,
             "cached": True,
+            "roadmap_id": interview_session.roadmap_id,
+            "step_number": interview_session.step_number,
             "overall_score": interview_session.overall_score,
             "technical_score": interview_session.technical_score,
             "communication_score": interview_session.communication_score,
@@ -1021,10 +1018,13 @@ def interview_feedback(session_id):
                 {
                     "order": q.question_order,
                     "question": q.question,
+                    "reference_answer": q.reference_answer,
+                    "expected_answer_points": q.expected_answer_points,
+                    "user_answer": q.transcript,
                     "technical_score": q.technical_score,
                     "communication_score": q.communication_score,
                     "speech_score": q.speech_score,
-                    "feedback": q.feedback
+                    "feedback": q.feedback,
                 }
                 for q in InterviewQuestion.query.filter_by(
                     session_id=session_id
@@ -1065,7 +1065,6 @@ For EACH question evaluate:
 
 Speech quality should consider:
 
-- speaking speed
 - filler words
 - response length
 - confidence
@@ -1107,6 +1106,8 @@ weaknesses (5)
 
 recommendations (5)
 
+An summary that will help you to design the next interview according to strengths and weakness.
+
 ---------------------------------------------------
 
 Return ONLY JSON.
@@ -1146,7 +1147,9 @@ Format:
 
         "recommendations":[
             ""
-        ]
+        ],
+
+        "summary": ""
     }
 }
 
@@ -1188,26 +1191,7 @@ Expected Answer Points:
 
 Candidate Answer
 
-{{q.transcript || q.code || "No answer Provided"}}
-
---------------------------------------------------------
-
-Speech Metrics
-
-Duration:
-{q.duration}
-
-Words:
-{q.words}
-
-WPM:
-{q.wpm}
-
-Fillers:
-{q.filler_count}
-
-Average Pause:
-{q.average_pause}
+{q.transcript}
 
 ========================================================
 
@@ -1259,6 +1243,11 @@ Average Pause:
 
     overall = feedback["overall"]
 
+    if (overall["passed"]):
+        roadmap.current+=1
+
+    roadmap_step.progress_info = overall["summary"]
+
     interview_session.technical_score = overall["technical_score"]
 
     interview_session.communication_score = overall["communication_score"]
@@ -1291,6 +1280,10 @@ Average Pause:
 
         "cached": False,
 
+        "roadmap_id": interview_session.roadmap_id,
+
+        "step_number": interview_session.step_number,
+
         "overall_score": interview_session.overall_score,
 
         "technical_score": interview_session.technical_score,
@@ -1310,22 +1303,15 @@ Average Pause:
         "questions": [
 
             {
-
                 "order": q.question_order,
-
                 "question": q.question,
-
-                "question_type": q.question_type,
-
-                "difficulty": q.difficulty_level,
-
+                "reference_answer": q.reference_answer,
+                "expected_answer_points": q.expected_answer_points,
+                "user_answer": q.transcript,
                 "technical_score": q.technical_score,
-
                 "communication_score": q.communication_score,
-
                 "speech_score": q.speech_score,
-
-                "feedback": q.feedback
+                "feedback": q.feedback,
 
             }
 
@@ -1343,8 +1329,62 @@ Average Pause:
 
     })
 
+@app.route("/past-interviews", methods=["POST"])
+def past_interviews():
+    user_id = session.get("user_id")
+
+    data = request.get_json()
+
+    roadmap_id = data.get("roadmap_id")
+    roadmap_step_id = data.get("roadmap_step_id")
+
+    query = (
+        db.session.query(
+            InterviewSession,
+            Role.title.label("roadmap_title")
+        )
+        .join(Roadmap, InterviewSession.roadmap_id == Roadmap.id)
+        .join(Role, Roadmap.role_id == Role.id)
+        .filter(Roadmap.user_id == user_id)
+    )
+
+    if roadmap_id != -1:
+        query = query.filter(
+            InterviewSession.roadmap_id == roadmap_id
+        )
+
+    if roadmap_step_id != -1:
+        query = query.filter(
+            InterviewSession.step_number == roadmap_step_id
+        )
+
+    past_interviews = query.order_by(
+        InterviewSession.started_at.desc()
+    ).all()
+
+
+    return jsonify({
+        "past_interviews": [
+            {
+                "id": interview.id,
+                "roadmap_id": interview.roadmap_id,
+                "roadmap_title": roadmap_title,
+                "step_number": interview.step_number,
+                "overall_score": interview.overall_score,
+                "technical_score": interview.technical_score,
+                "communication_score": interview.communication_score,
+                "speech_score": interview.speech_score,
+                "passed": interview.passed,
+                "created_at": interview.started_at,
+            }
+            for interview, roadmap_title in past_interviews
+        ]
+    })
+
+CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
 
 if __name__ == '__main__':
     with app.app_context():
-        db.create_all()
+        db.create_all()    
+        
     app.run(debug=True)

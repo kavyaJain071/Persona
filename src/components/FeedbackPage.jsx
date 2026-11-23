@@ -1,815 +1,496 @@
+import {
+    CheckCircle2,
+    XCircle,
+    ChevronDown,
+    ChevronUp,
+    Home,
+    RotateCcw,
+} from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import LoadingScreen from "./LoadingScreen";
 
-import LoadingScreen from "./Interview/LoadingScreen";
+function ProgressBar({ score }) {
+    return (
+        <div className="w-full flex items-center gap-4">
+            <div className="flex-1 h-2 rounded-full bg-gray-200 overflow-hidden">
+                <div
+                    className="h-full rounded-full bg-indigo-600 transition-all duration-700"
+                    style={{ width: `${score}%` }}
+                />
+            </div>
 
-function FeedbackPage() {
+            <span className="text-sm font-medium text-gray-700 w-10 text-right">
+                {score}
+            </span>
+        </div>
+    );
+}
 
-    const { sessionId } = useParams();
+function ScoreRow({ title, score }) {
+    return (
+        <div className="space-y-2">
+            <div className="flex justify-between text-gray-700">
+                <span>{title}</span>
+                <span>{score}/100</span>
+            </div>
 
+            <ProgressBar score={score} />
+        </div>
+    );
+}
+
+export default function FeedbackPage() {
+    const { sessionId  } = useParams();
     const navigate = useNavigate();
 
     const [loading, setLoading] = useState(true);
-
     const [feedback, setFeedback] = useState(null);
 
-    const [expandedQuestion, setExpandedQuestion] = useState(null);
+    const [openQuestion, setOpenQuestion] = useState(null);
 
-    //-------------------------------------------------------
-    // Load Feedback
-    //-------------------------------------------------------
-
-    useEffect(() => {
-
-        async function loadFeedback() {
-
-            try {
-
-                const res = await fetch(
-
-                    `http://localhost:5000/interview/${sessionId}/feedback`,
-
-                    {
-
-                        credentials: "include"
-
-                    }
-
-                );
-
-                const data = await res.json();
-
-                if (data.success) {
-
-                    setFeedback(data);
-
-                }
-
-                else {
-
-                    alert("Unable to load feedback.");
-
-                }
-
+    const handleStartInterview = async () => {
+        setLoading(true);
+        
+        const res = await fetch(
+            "http://localhost:5000/generate-interview",
+            {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    roadmap_id: feedback.roadmap_id,
+                    step_number: feedback.step_number,
+                })
             }
-
-            catch (err) {
-
-                console.log(err);
-
-                alert("Something went wrong.");
-
-            }
-
-            finally {
-
-                setLoading(false);
-
-            }
-
-        }
-
-        loadFeedback();
-
-    }, []);
-
-    //-------------------------------------------------------
-
-    if (loading) {
-
-        return (
-
-            <LoadingScreen
-
-                title="Generating Feedback"
-
-                subtitle="AI is evaluating your interview..."
-
-            />
-
         );
 
+        const data = await res.json();
+
+        if (data.success) {
+            navigate(`/interview/${data.session_id}`);
+        }
+
+    };
+
+    useEffect(() => {
+        async function fetchFeedback() {
+            const res = await fetch(
+                `http://localhost:5000/interview/${sessionId}/feedback`,
+                {
+                    credentials: "include",
+                }
+            );
+
+            const data = await res.json();
+
+            if (data.success) {
+                setFeedback(data);
+            }
+            else{
+                navigate('/');
+            }
+            setLoading(false);
+        }
+
+        fetchFeedback();
+    }, [sessionId]);
+
+    if (loading) {
+        return (
+            <LoadingScreen></LoadingScreen>
+        );
     }
 
-    //-------------------------------------------------------
-
     return (
+        <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white pt-28 pb-16">
 
-        <div className="min-h-screen bg-[#f5f5f4] py-12 px-6">
+            <div className="max-w-5xl mx-auto px-6">
 
-            <div className="max-w-6xl mx-auto">
+                {/* Heading */}
 
-                {/* Header */}
+                <div className="mb-10">
 
-                <div className="text-center">
-
-                    <h1 className="text-5xl font-bold">
-
+                    <h1 className="text-4xl font-semibold text-gray-800">
                         Interview Feedback
-
                     </h1>
 
-                    <p className="text-gray-500 mt-3 text-lg">
-
-                        Here's your personalized interview report.
-
+                    <p className="mt-2 text-gray-500">
+                        Review your interview performance and detailed feedback.
                     </p>
 
                 </div>
 
-                {/* PASS / FAIL */}
+                {/* Summary */}
 
-                <div className="flex justify-center mt-8">
+                <div className="bg-white/70 backdrop-blur-xl border border-gray-200 rounded-3xl shadow-lg p-6 mb-8">
 
-                    <div
+                    <div className="flex justify-between items-center mb-6">
 
-                        className={`
-
-                            px-8
-
-                            py-3
-
-                            rounded-full
-
-                            text-white
-
-                            font-semibold
-
-                            text-lg
-
-                            ${feedback.passed
-
-                                ? "bg-green-600"
-
-                                : "bg-red-600"}
-
-                        `}
-
-                    >
-
-                        {
-
-                            feedback.passed
-
-                                ? "PASSED"
-
-                                : "FAILED"
-
-                        }
-
-                    </div>
-
-                </div>
-
-                {/* Overall Score */}
-
-                <div className="mt-12">
-
-                    <div className="bg-white rounded-3xl shadow-lg p-10 border">
-
-                        <div className="text-center">
-
-                            <h2 className="text-xl font-semibold text-gray-500">
-
-                                Overall Score
-
+                        <div>
+                            <h2 className="text-2xl font-semibold text-gray-800">
+                                Interview Summary
                             </h2>
 
-                            <div className="mt-4 text-7xl font-bold text-indigo-600">
+                            <p className="text-gray-500 text-sm mt-1">
+                                Overall assessment of your interview performance
+                            </p>
+                        </div>
 
-                                {Math.round(feedback.overall_score)}
+                        {feedback.passed ? (
+                            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 border border-green-200 text-green-700 font-medium">
+                                <CheckCircle2 size={18} />
+                                Passed
+                            </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 border border-red-200 text-red-700 font-medium">
+                                <XCircle size={18} />
+                                Failed
+                            </span>
+                        )}
 
-                            </div>
+                    </div>
 
-                            <div className="mt-2 text-gray-500">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
 
-                                out of 100
+                        <div className="rounded-2xl border border-gray-200 bg-white/60 p-5">
+                            <p className="text-sm text-gray-500">
+                                Overall
+                            </p>
 
-                            </div>
+                            <h3 className="text-3xl font-bold text-gray-800 mt-2">
+                                {feedback.overall_score}
+                            </h3>
+                        </div>
 
-                            <div className="mt-6">
+                        <div className="rounded-2xl border border-gray-200 bg-white/60 p-5">
+                            <p className="text-sm text-gray-500">
+                                Technical
+                            </p>
 
-                                {
+                            <h3 className="text-3xl font-bold text-gray-800 mt-2">
+                                {feedback.technical_score}
+                            </h3>
+                        </div>
 
-                                    feedback.overall_score >= 90 ?
+                        <div className="rounded-2xl border border-gray-200 bg-white/60 p-5">
+                            <p className="text-sm text-gray-500">
+                                Communication
+                            </p>
 
-                                    <p className="text-green-600 font-semibold">
+                            <h3 className="text-3xl font-bold text-gray-800 mt-2">
+                                {feedback.communication_score}
+                            </h3>
+                        </div>
 
-                                        Outstanding Interview Performance 🚀
+                        <div className="rounded-2xl border border-gray-200 bg-white/60 p-5">
+                            <p className="text-sm text-gray-500">
+                                Speech
+                            </p>
 
-                                    </p>
-
-                                    :
-
-                                    feedback.overall_score >= 75 ?
-
-                                    <p className="text-green-600 font-semibold">
-
-                                        Good Interview Performance 🎉
-
-                                    </p>
-
-                                    :
-
-                                    feedback.overall_score >= 60 ?
-
-                                    <p className="text-yellow-600 font-semibold">
-
-                                        Decent Performance. More Practice Needed.
-
-                                    </p>
-
-                                    :
-
-                                    <p className="text-red-600 font-semibold">
-
-                                        Needs Significant Improvement.
-
-                                    </p>
-
-                                }
-
-                            </div>
-
+                            <h3 className="text-3xl font-bold text-gray-800 mt-2">
+                                {feedback.speech_score}
+                            </h3>
                         </div>
 
                     </div>
 
                 </div>
+                {/* Insights */}
 
-                <div className="grid md:grid-cols-3 gap-6 mt-10">
-
-                    <div className="bg-white rounded-2xl shadow p-8 border">
-
-                        <h3 className="text-gray-500">
-
-                            Technical
-
-                        </h3>
-
-                        <div className="text-5xl font-bold text-blue-600 mt-4">
-
-                            {Math.round(feedback.technical_score)}
-
-                        </div>
-
-                        <div className="mt-5 h-3 bg-gray-200 rounded-full">
-
-                            <div
-
-                                className="bg-blue-600 h-3 rounded-full"
-
-                                style={{
-
-                                    width: `${feedback.technical_score}%`
-
-                                }}
-
-                            />
-
-                        </div>
-
-                    </div>
-
-                    <div className="bg-white rounded-2xl shadow p-8 border">
-
-                        <h3 className="text-gray-500">
-
-                            Communication
-
-                        </h3>
-
-                        <div className="text-5xl font-bold text-green-600 mt-4">
-
-                            {Math.round(feedback.communication_score)}
-
-                        </div>
-
-                        <div className="mt-5 h-3 bg-gray-200 rounded-full">
-
-                            <div
-
-                                className="bg-green-600 h-3 rounded-full"
-
-                                style={{
-
-                                    width: `${feedback.communication_score}%`
-
-                                }}
-
-                            />
-
-                        </div>
-
-                    </div>
-
-                    <div className="bg-white rounded-2xl shadow p-8 border">
-
-                        <h3 className="text-gray-500">
-
-                            Speech
-
-                        </h3>
-
-                        <div className="text-5xl font-bold text-purple-600 mt-4">
-
-                            {Math.round(feedback.speech_score)}
-
-                        </div>
-
-                        <div className="mt-5 h-3 bg-gray-200 rounded-full">
-
-                            <div
-
-                                className="bg-purple-600 h-3 rounded-full"
-
-                                style={{
-
-                                    width: `${feedback.speech_score}%`
-
-                                }}
-
-                            />
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <div className="grid md:grid-cols-3 gap-6 mt-10">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
 
                     {/* Strengths */}
-
-                    <div className="bg-white rounded-2xl shadow-lg border p-6">
-
-                        <h2 className="text-2xl font-bold text-green-600 mb-5">
-
-                            💪 Strengths
-
+                    <div className="bg-white/70 backdrop-blur-xl border border-gray-200 rounded-3xl shadow-lg p-8">
+                        <h2 className="text-xl font-semibold text-gray-800 mb-5">
+                            Strengths
                         </h2>
 
-                        <div className="space-y-4">
+                        <ul className="space-y-3">
+                            {feedback.strengths.map((item, index) => (
+                                <li
+                                    key={index}
+                                    className="flex items-start gap-3 text-gray-600"
+                                >
+                                    <span className="mt-2 h-2 w-2 rounded-full bg-indigo-600 shrink-0" />
 
-                            {
-
-                                feedback.strengths.map((item, index) => (
-
-                                    <div
-                                        key={index}
-                                        className="flex items-start gap-3"
-                                    >
-
-                                        <span className="text-green-600 text-xl">
-
-                                            ✓
-
-                                        </span>
-
-                                        <span className="text-gray-700">
-
-                                            {item}
-
-                                        </span>
-
-                                    </div>
-
-                                ))
-
-                            }
-
-                        </div>
-
+                                    <span>{item}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
 
                     {/* Weaknesses */}
-
-                    <div className="bg-white rounded-2xl shadow-lg border p-6">
-
-                        <h2 className="text-2xl font-bold text-red-600 mb-5">
-
-                            🎯 Areas to Improve
-
+                    <div className="bg-white/70 backdrop-blur-xl border border-gray-200 rounded-3xl shadow-lg p-8">
+                        <h2 className="text-xl font-semibold text-gray-800 mb-5">
+                            Weaknesses
                         </h2>
 
-                        <div className="space-y-4">
+                        <ul className="space-y-3">
+                            {feedback.weaknesses.map((item, index) => (
+                                <li
+                                    key={index}
+                                    className="flex items-start gap-3 text-gray-600"
+                                >
+                                    <span className="mt-2 h-2 w-2 rounded-full bg-gray-400 shrink-0" />
 
-                            {
-
-                                feedback.weaknesses.map((item, index) => (
-
-                                    <div
-                                        key={index}
-                                        className="flex items-start gap-3"
-                                    >
-
-                                        <span className="text-red-500 text-xl">
-
-                                            •
-
-                                        </span>
-
-                                        <span className="text-gray-700">
-
-                                            {item}
-
-                                        </span>
-
-                                    </div>
-
-                                ))
-
-                            }
-
-                        </div>
-
+                                    <span>{item}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
 
                     {/* Recommendations */}
-
-                    <div className="bg-white rounded-2xl shadow-lg border p-6">
-
-                        <h2 className="text-2xl font-bold text-indigo-600 mb-5">
-
-                            📚 Recommendations
-
+                    <div className="bg-white/70 backdrop-blur-xl border border-gray-200 rounded-3xl shadow-lg p-8">
+                        <h2 className="text-xl font-semibold text-gray-800 mb-5">
+                            Recommendations
                         </h2>
 
-                        <div className="space-y-4">
+                        <ul className="space-y-3">
+                            {feedback.recommendations.map((item, index) => (
+                                <li
+                                    key={index}
+                                    className="flex items-start gap-3 text-gray-600"
+                                >
+                                    <span className="mt-2 h-2 w-2 rounded-full bg-indigo-600 shrink-0" />
 
-                            {
-
-                                feedback.recommendations.map((item, index) => (
-
-                                    <div
-                                        key={index}
-                                        className="flex items-start gap-3"
-                                    >
-
-                                        <span className="text-indigo-600 text-xl">
-
-                                            →
-
-                                        </span>
-
-                                        <span className="text-gray-700">
-
-                                            {item}
-
-                                        </span>
-
-                                    </div>
-
-                                ))
-
-                            }
-
-                        </div>
-
+                                    <span>{item}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
 
                 </div>
+                {/* Question Accordion Starts Here */}
+                {/* Question Accordion */}
 
-                {/* Question-wise Feedback */}
+                <div className="space-y-5 mt-16">
 
-                <div className="mt-12">
-
-                    <h2 className="text-3xl font-bold mb-6">
-
-                        Question Breakdown
-
+                    <h2 className="text-2xl font-semibold text-gray-800 mb-2">
+                        Question Review
                     </h2>
 
-                    <div className="space-y-5">
+                    {feedback.questions.map((q, index) => {
 
-                        {
+                        const isOpen = openQuestion === index;
 
-                            feedback.questions.map((question) => (
+                        return (
 
-                                <div
+                            <div
+                                key={index}
+                                className="bg-white/70 backdrop-blur-xl border border-gray-200 rounded-3xl shadow-lg overflow-hidden transition-all duration-300 mt-8"
+                            >
 
-                                    key={question.order}
+                                {/* Header */}
 
-                                    className="bg-white rounded-2xl border shadow"
-
+                                <button
+                                    onClick={() =>
+                                        setOpenQuestion(
+                                            isOpen ? null : index
+                                        )
+                                    }
+                                    className="w-full flex justify-between items-center p-6 hover:bg-gray-50 transition"
                                 >
 
-                                    {/* Header */}
+                                    <div className="text-left">
 
-                                    <button
+                                        <p className="text-sm text-gray-500">
+                                            Question {q.order}
+                                        </p>
 
-                                        onClick={() =>
+                                        <h3 className="mt-1 text-lg font-semibold text-gray-800">
+                                            {q.question}
+                                        </h3>
 
-                                            setExpandedQuestion(
+                                    </div>
 
-                                                expandedQuestion === question.order
+                                    <div className="flex items-center gap-6">
 
-                                                    ? null
+                                        <div className="text-right">
 
-                                                    : question.order
+                                            <p className="text-xs text-gray-500">
+                                                Technical
+                                            </p>
 
-                                            )
-
-                                        }
-
-                                        className="w-full flex justify-between items-center px-6 py-5"
-
-                                    >
-
-                                        <div className="text-left">
-
-                                            <h3 className="text-xl font-semibold">
-
-                                                Question {question.order}
-
-                                            </h3>
-
-                                            <p className="text-gray-500 mt-1">
-
-                                                {question.question}
-
+                                            <p className="font-semibold text-gray-800">
+                                                {q.technical_score}/100
                                             </p>
 
                                         </div>
 
-                                        <div className="flex items-center gap-5">
+                                        {isOpen ? (
+                                            <ChevronUp
+                                                className="text-gray-500"
+                                            />
+                                        ) : (
+                                            <ChevronDown
+                                                className="text-gray-500"
+                                            />
+                                        )}
 
-                                            <div className="text-center">
+                                    </div>
 
-                                                <div className="text-sm text-gray-500">
+                                </button>
 
-                                                    Technical
+                                {/* Expanded Content */}
+                                <div
+                                    className={`grid transition-all duration-300 ${
+                                        isOpen
+                                            ? "grid-rows-[1fr]"
+                                            : "grid-rows-[0fr]"
+                                    }`}
+                                >
+                                    <div className="overflow-hidden">
 
-                                                </div>
+                                        <div className="border-t border-gray-200 p-8 space-y-10">
 
-                                                <div className="text-blue-600 font-bold">
+                                            {/* Question */}
 
-                                                    {Math.round(question.technical_score)}
+                                            <div>
+
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-2">
+                                                    Question
+                                                </h4>
+
+                                                <p className="text-gray-700 leading-8">
+                                                    {q.question}
+                                                </p>
+
+                                            </div>
+
+                                            {/* Reference */}
+
+                                            <div>
+
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-2">
+                                                    Reference Answer
+                                                </h4>
+
+                                                <p className="text-gray-700 leading-8 whitespace-pre-wrap">
+                                                    {q.reference_answer}
+                                                </p>
+
+                                            </div>
+
+                                            {/* Expected Points */}
+
+                                            <div>
+
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-2">
+                                                    Expected Answer Points
+                                                </h4>
+
+                                                <p className="text-gray-700 leading-8 whitespace-pre-wrap">
+                                                    {q.expected_answer_points}
+                                                </p>
+
+                                            </div>
+
+                                            {/* User Answer */}
+
+                                            <div>
+
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-2">
+                                                    Your Answer
+                                                </h4>
+
+                                                <div className="bg-gray-50 rounded-2xl border border-gray-200 p-5">
+
+                                                    <p className="text-gray-700 whitespace-pre-wrap leading-8">
+                                                        {q.user_answer || "No answer submitted."}
+                                                    </p>
 
                                                 </div>
 
                                             </div>
 
-                                            <div className="text-center">
+                                            {/* AI Feedback */}
 
-                                                <div className="text-sm text-gray-500">
+                                            <div>
 
-                                                    Communication
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-2">
+                                                    AI Feedback
+                                                </h4>
 
-                                                </div>
+                                                <div className="bg-slate-50 border-slate-200 rounded-2xl border border-indigo-100 p-5">
 
-                                                <div className="text-green-600 font-bold">
-
-                                                    {Math.round(question.communication_score)}
-
-                                                </div>
-
-                                            </div>
-
-                                            <div className="text-center">
-
-                                                <div className="text-sm text-gray-500">
-
-                                                    Speech
-
-                                                </div>
-
-                                                <div className="text-purple-600 font-bold">
-
-                                                    {Math.round(question.speech_score)}
+                                                    <p className="text-gray-700 whitespace-pre-wrap leading-8">
+                                                        {q.feedback}
+                                                    </p>
 
                                                 </div>
 
                                             </div>
 
-                                            <div className="text-2xl">
+                                            {/* Scores */}
 
-                                                {
+                                            <div>
 
-                                                    expandedQuestion === question.order
+                                                <h4 className="text-sm uppercase tracking-wide text-gray-500 mb-6">
+                                                    Scores
+                                                </h4>
 
-                                                        ? "▲"
+                                                <div className="space-y-6">
 
-                                                        : "▼"
+                                                    <ScoreRow
+                                                        title="Technical"
+                                                        score={q.technical_score}
+                                                    />
 
-                                                }
+                                                    <ScoreRow
+                                                        title="Communication"
+                                                        score={q.communication_score}
+                                                    />
+
+                                                    <ScoreRow
+                                                        title="Speech"
+                                                        score={q.speech_score}
+                                                    />
+
+                                                </div>
 
                                             </div>
 
                                         </div>
 
-                                    </button>
-
-                                    {/* Expanded */}
-
-                                    {
-
-                                        expandedQuestion === question.order &&
-
-                                        (
-
-                                            <div className="border-t px-6 py-6">
-
-                                                <h4 className="font-semibold text-lg mb-3">
-
-                                                    AI Feedback
-
-                                                </h4>
-
-                                                <p className="leading-8 text-gray-700">
-
-                                                    {question.feedback}
-
-                                                </p>
-
-                                            </div>
-
-                                        )
-
-                                    }
+                                    </div>
 
                                 </div>
 
-                            ))
+                            </div>
 
-                        }
+                        );
 
-                    </div>
+                    })}
 
                 </div>
-
-                <div className="mt-16 mb-10">
-
-                    <div className="bg-white rounded-3xl shadow-lg border p-10 text-center">
-
-                        {
-
-                            feedback.passed
-
-                            ?
-
-                            <>
-
-                                <h2 className="text-4xl font-bold text-green-600">
-
-                                    🎉 Congratulations!
-
-                                </h2>
-
-                                <p className="text-gray-600 mt-4 text-lg">
-
-                                    You successfully cleared this interview.
-
-                                    Keep building your skills by moving to the next roadmap step.
-
-                                </p>
-
-                                <div className="flex justify-center gap-5 mt-10">
-
-                                    <button
-
-                                        onClick={() => navigate("/roadmap")}
-
-                                        className="
-
-                                            px-8
-
-                                            py-4
-
-                                            rounded-xl
-
-                                            bg-indigo-600
-
-                                            hover:bg-indigo-700
-
-                                            text-white
-
-                                            font-semibold
-
-                                        "
-
-                                    >
-
-                                        Continue Roadmap
-
-                                    </button>
-
-                                    <button
-
-                                        onClick={() => navigate("/dashboard")}
-
-                                        className="
-
-                                            px-8
-
-                                            py-4
-
-                                            rounded-xl
-
-                                            border
-
-                                            font-semibold
-
-                                        "
-
-                                    >
-
-                                        Dashboard
-
-                                    </button>
-
-                                </div>
-
-                            </>
-
-                            :
-
-                            <>
-
-                                <h2 className="text-4xl font-bold text-red-600">
-
-                                    💪 Keep Practicing!
-
-                                </h2>
-
-                                <p className="text-gray-600 mt-4 text-lg">
-
-                                    Don't worry! Every interview is a learning opportunity.
-
-                                    Practice the recommendations above and try again.
-
-                                </p>
-
-                                <div className="flex justify-center gap-5 mt-10">
-
-                                    <button
-
-                                        onClick={() => navigate("/roadmap")}
-
-                                        className="
-
-                                            px-8
-
-                                            py-4
-
-                                            rounded-xl
-
-                                            bg-indigo-600
-
-                                            hover:bg-indigo-700
-
-                                            text-white
-
-                                            font-semibold
-
-                                        "
-
-                                    >
-
-                                        Retry Interview
-
-                                    </button>
-
-                                    <button
-
-                                        onClick={() => navigate("/dashboard")}
-
-                                        className="
-
-                                            px-8
-
-                                            py-4
-
-                                            rounded-xl
-
-                                            border
-
-                                            font-semibold
-
-                                        "
-
-                                    >
-
-                                        Dashboard
-
-                                    </button>
-
-                                </div>
-
-                            </>
-
-                        }
-
-                    </div>
+                {/* Bottom Actions */}
+
+                <div className="mt-12 flex flex-col sm:flex-row justify-end gap-4">
+
+                    <button
+                        onClick={() => navigate(`/roadmap/${feedback.roadmap_id}`)}
+                        className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition"
+                    >
+                        <Home size={18} />
+                        Back to Roadmap
+                    </button>
+
+                    <button
+                        onClick={() => {handleStartInterview()}}
+                        className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-lg hover:scale-[1.02] transition"
+                    >
+                        <RotateCcw size={18} />
+                        Retake Interview
+                    </button>
 
                 </div>
 
             </div>
 
         </div>
-
     );
-
 }
-
-export default FeedbackPage;

@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 function PastInterviewCard({ interview }) {
     const navigate = useNavigate();
 
-    const percentage =
-        (interview.score / interview.max_score) * 100;
+    const percentage = interview.score;
 
     return (
         <div
@@ -70,7 +69,7 @@ function PastInterviewCard({ interview }) {
                     </span>
 
                     <span className="font-medium">
-                        {interview.score}/{interview.max_score}
+                        {interview.score/100}
                     </span>
 
                 </div>

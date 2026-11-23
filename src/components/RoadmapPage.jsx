@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
+import LoadingScreen from "./LoadingScreen";
 
 function RoadmapPage() {
     const navigate = useNavigate();
     const { id } = useParams();
 
     const [roadmap, setRoadmap] = useState(null);
+    const [currentStep, setCurrentStep] = useState(null);
     const [expandedStep, setExpandedStep] = useState(null);
 
-    const handleStartInterview = async (stepNumber) => {
+    const [loading, setLoading] = useState(false);
 
+    const handleStartInterview = async (stepNumber) => {
+        setLoading(true);
+        
         const res = await fetch(
             "http://localhost:5000/generate-interview",
             {
@@ -46,18 +51,18 @@ function RoadmapPage() {
                 return res.json()})
             .then(data => {
                 setRoadmap(data.roadmap);
+                setCurrentStep(data.current_step);
             });
 
     }, [id]);
 
     if (!roadmap) {
         return (
-            <div className="min-h-screen bg-[#f5f5f4] flex items-center justify-center">
-                <div className="text-gray-500 text-lg">
-                    Loading your roadmap...
-                </div>
-            </div>
+            <LoadingScreen title="Loading your roadmap..."></LoadingScreen>
         );
+    }
+    if (loading){
+        return <LoadingScreen title="Preparing your interview..."></LoadingScreen>
     }
 
     return (
@@ -515,22 +520,53 @@ function RoadmapPage() {
 
                                     {/* CTA */}
 
-                                    <div className="mt-10 flex justify-end">
+                                    <div className="mt-10 flex justify-end gap-3">
 
                                         <button
-                                            onClick={() => handleStartInterview(step.step_number)}
-                                            className="
-                                                px-6
-                                                py-3
-                                                bg-indigo-600
-                                                text-white
-                                                rounded-xl
-                                                hover:bg-indigo-700
-                                                transition
-                                            "
+                                            onClick={() =>
+                                                navigate("/past-interviews", {
+                                                    state: {
+                                                        roadmapId: id,
+                                                        stepNumber: step.step_number,
+                                                    },
+                                                })
+                                            }
+                                            className="px-6 py-3 border border-gray-300 bg-white text-gray-700 rounded-xl hover:bg-gray-50 transition"
                                         >
-                                            Start Interview
+                                            Past Interviews
                                         </button>
+                                        
+                                        {step.step_number <= currentStep ? (
+                                            <button
+                                                onClick={() => handleStartInterview(step.step_number)}
+                                                className="
+                                                    px-6
+                                                    py-3
+                                                    bg-indigo-600
+                                                    text-white
+                                                    rounded-xl
+                                                    hover:bg-indigo-700
+                                                    transition
+                                                "
+                                            >
+                                                Start Interview
+                                            </button>) : (
+                                            <button
+                                                className="
+                                                    px-6
+                                                    py-3
+                                                    bg-indigo-600
+                                                    text-white
+                                                    rounded-xl
+                                                    hover:bg-indigo-700
+                                                    transition
+                                                "
+                                                disabled
+                                            >
+                                                🔒 Locked
+                                            </button>
+                                        )}
+
 
                                     </div>
 
