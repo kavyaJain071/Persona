@@ -1,0 +1,105 @@
+import { useState, useEffect } from 'react'
+import './App.css'
+import Navbar from './components/Navbar'
+import Login from './components/Login'
+import Register from './components/Register'
+import { Routes, Route, useLocation, useNavigate, Navigate, Outlet } from 'react-router-dom'
+import { UserProvider } from './context/UserContext'
+import { ThemeProvider } from './context/ThemeContext'
+import RoleGrid from './components/RoleGrid'
+import RolePage from './components/RolePage'
+import RoadmapPage from './components/RoadmapPage'
+import Dashboard from './components/Dashboard'
+import FeedbackPage from './components/FeedbackPage'
+import LoadingScreen from './components/LoadingScreen'
+import InterviewPage from './components/InterviewPage'
+import PastInterviews from './components/PastInterviews'
+
+function App() {
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [userName, setUserName] = useState("");
+
+  function ProtectedRoute() {
+    const [loading, setLoading] = useState(true);
+    const [authenticated, setAuthenticated] = useState(false);
+    const location = useLocation();
+
+    useEffect(() => {
+      if (location.pathname === "/register" || location.pathname === "/login") {
+        return;
+      }
+      let isMounted = true;
+      (async () => {
+        try {
+          const res = await fetch("http://localhost:5000/me", {
+            credentials: "include",
+          });
+          const data = await res.json();
+          if (isMounted) {
+            if (res.ok && data.username) {
+              setUserName(data.username);
+            }
+            setAuthenticated(res.ok);
+          }
+        } catch (e) {
+          if (isMounted) setAuthenticated(false);
+        } finally {
+          if (isMounted) setLoading(false);
+        }
+      })();
+
+      return () => {
+        isMounted = false;
+      };
+    }, [location.pathname]);
+
+    if (loading) return <LoadingScreen />;
+
+    if (!authenticated) {
+      return <Navigate to="/login" replace />;
+    }
+
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+        <Navbar isLoggingOut={isLoggingOut} setIsLoggingOut={setIsLoggingOut} />
+        <main>
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <ThemeProvider>
+      <UserProvider value={{ userName, setUserName }}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route
+              path="/"
+              element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <Dashboard />}
+            />
+            <Route
+              path="/role/:id"
+              element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <RolePage />}
+            />
+            <Route
+              path="/roadmap/:id"
+              element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <RoadmapPage />}
+            />
+            <Route path="/interview/:id" element={<InterviewPage />} />
+            <Route
+              path="/feedback/:sessionId"
+              element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <FeedbackPage />}
+            />
+            <Route path="/past-interviews" element={<PastInterviews />} />
+          </Route>
+        </Routes>
+      </UserProvider>
+    </ThemeProvider>
+  );
+}
+
+export default App;

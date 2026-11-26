@@ -1,16 +1,42 @@
-# React + Vite
+# Persona
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Project layout
 
-Currently, two official plugins are available:
+- `frontend/` contains the React/Vite application.
+- `backend/` contains the Flask API, LangGraph workflow, Pydantic output schemas, and MongoDB access.
+- `instance/interview.db` is the legacy SQLite database used by the one-time migration.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Backend setup
 
-## React Compiler
+1. Install Python dependencies from the repository root:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   ```powershell
+   .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+   ```
 
-## Expanding the ESLint configuration
+2. Set `FLASK_API_KEY` and `SECRET_KEY` in the root `.env` file. The MongoDB defaults are `mongodb://127.0.0.1:27017` and database `persona`; set `MONGODB_URI` and optionally `MONGODB_DATABASE` to use another deployment.
+3. Start MongoDB, then migrate existing records:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+   ```powershell
+   .venv\Scripts\python.exe -m backend.migrate_sqlite_to_mongo
+   ```
+
+   The migration is safe to rerun: it inserts missing records and does not overwrite existing MongoDB documents. The SQLite database remains unchanged.
+
+4. Start the API:
+
+   ```powershell
+   .venv\Scripts\python.exe -m backend.app
+   ```
+
+   To add the default role to an empty database, run `.venv\Scripts\python.exe -m backend.seed`.
+
+LLM roadmap, question, and feedback responses are requested against Pydantic schemas and validated before being saved.
+
+## Frontend setup
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```

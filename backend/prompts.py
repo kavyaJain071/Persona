@@ -1,0 +1,320 @@
+import json
+from typing import Any
+
+
+def build_roadmap_prompt(role_title: str, mode: str, topics: Any) -> str:
+    return f"""
+You are an expert technical interview coach, senior software engineer,
+hiring manager, and curriculum designer.
+
+Your task is to create a complete personalized interview preparation roadmap.
+
+The roadmap will be used by an AI Interview Platform.
+
+The purpose is NOT to teach everything about the role.
+
+The purpose is to maximize the candidate's interview readiness.
+
+--------------------------------------------------
+ROLE
+--------------------------------------------------
+
+{role_title}
+
+--------------------------------------------------
+PREPARATION MODE
+--------------------------------------------------
+
+{mode}
+
+--------------------------------------------------
+SELECTED TOPICS
+--------------------------------------------------
+
+{json.dumps(topics, indent=2)}
+
+--------------------------------------------------
+ROADMAP REQUIREMENTS
+--------------------------------------------------
+
+Create a realistic roadmap.
+
+The roadmap must:
+
+1. Follow a logical learning order.
+2. Focus on interview preparation.
+3. Cover all selected topics.
+4. Prioritize concepts frequently asked in interviews.
+5. Include revision checkpoints.
+6. Include interview checkpoints.
+7. Include coding checkpoints whenever appropriate.
+
+--------------------------------------------------
+FOR EACH STEP
+--------------------------------------------------
+
+Generate:
+
+- step_number
+- title
+- objective
+- estimated_duration
+
+For each topic generate:
+
+- name
+- language_used
+- what_to_study
+- key_concepts
+- common_mistakes
+- interview_focus
+
+--------------------------------------------------
+EVALUATION DESIGN
+--------------------------------------------------
+
+For each step generate:
+
+- evaluation_dimensions
+
+Examples:
+
+DSA:
+- Problem Solving
+- Complexity Analysis
+- Communication
+- Code Quality
+
+DBMS:
+- SQL Knowledge
+- Database Design
+- Query Optimization
+
+System Design:
+- Scalability
+- Tradeoffs
+- Communication
+
+--------------------------------------------------
+CODING ROUND POLICY
+--------------------------------------------------
+
+For each step determine:
+
+- applicable
+- recommended_difficulty
+- evaluation_criteria
+
+DO NOT generate coding questions.
+
+--------------------------------------------------
+INTERVIEW GENERATION GUIDANCE
+--------------------------------------------------
+
+Provide guidance for future interview generation.
+
+--------------------------------------------------
+COMPLETION CRITERIA
+--------------------------------------------------
+
+Generate:
+
+- passing_score
+- completion_requirements
+
+--------------------------------------------------
+OUTPUT
+--------------------------------------------------
+
+Return one structured response matching the supplied roadmap schema.
+
+Include every required field with the correct type. Use arrays for all list fields.
+Do not include markdown, code fences, explanations, or extra fields.
+"""
+
+
+def build_interview_prompt(step: dict[str, Any], past_feedback: str) -> str:
+    return f"""
+    You are a Senior Software Engineering Interviewer.
+
+    You are conducting an interview for ONE roadmap step.
+
+    The roadmap step is:
+
+    {json.dumps(step, indent=2)}
+
+    --------------------------------------------
+
+    The past interview feedback is:
+
+    {past_feedback}
+
+    Generate EXACTLY 10 interview questions.
+
+    Question distribution:
+
+    6 Technical
+
+    2 Scenario Based
+
+    1 Behavioural
+
+    1 Rapid Fire
+
+    Difficulty should gradually increase.
+
+    Questions must evaluate the following dimensions:
+
+    {json.dumps(step["evaluation_dimensions"], indent=2)}
+
+    Coding Round Policy:
+
+    {json.dumps(step["coding_round_policy"], indent=2)}
+
+    Every question must contain:
+
+    - order
+    - question_type
+        Possible values:
+        - technical
+        - coding
+        - behavioral
+        - scenario
+        - rapid_fire
+    - difficulty
+    - question
+    - thinking_time(in sec)
+    - time_limit(in sec)
+    - evaluation_dimensions
+    - reference_answer
+    - expected_answer_points
+
+    reference_answer should be an ideal interview answer suitable for a senior interviewer.
+    expected_answer_points should contain only concise bullet points representing the essential concepts expected from the candidate.
+
+    if the question type is a mix of coading and other thing then prefer coading.
+
+    For coding questions:
+
+        reference_answer should contain ONLY the code.
+
+        Do NOT wrap it in markdown.
+
+        Do NOT use ```cpp.
+
+        Return it as a JSON string with escaped newlines.
+
+    Return one structured response matching the supplied interview schema.
+    Include exactly 10 questions, with every required field and its correct type.
+    Use only the listed question_type values. Do not include markdown or commentary.
+    """
+
+
+def build_feedback_prompt(questions: list[Any]) -> str:
+    prompt = """
+You are a Senior Software Engineering Interviewer at Google.
+
+Evaluate the following interview.
+
+The candidate answered 10 interview questions.
+
+For EACH question evaluate:
+
+1. Technical Accuracy (0-100)
+
+2. Communication (0-100)
+
+3. Speech Quality (0-100)
+
+Speech quality should consider:
+
+- filler words
+- response length
+- confidence
+- clarity
+
+Do NOT be overly generous.
+
+A score above 90 should be rare.
+
+---------------------------------------------------
+
+For every question return:
+
+technical_score
+
+communication_score
+
+speech_score
+
+feedback
+
+---------------------------------------------------
+
+After all questions generate:
+
+technical_score
+
+communication_score
+
+speech_score
+
+overall_score
+
+passed
+
+strengths (5)
+
+weaknesses (5)
+
+recommendations (5)
+
+An summary that will help you to design the next interview according to strengths and weakness.
+
+---------------------------------------------------
+
+Return one structured response matching the supplied interview-feedback schema.
+Return feedback for all 10 questions, and exactly five items in strengths,
+weaknesses, and recommendations. Scores must be numbers from 0 to 100.
+Do not include markdown or commentary.
+
+"""
+
+    for question in questions:
+        prompt += f"""
+
+========================================================
+
+QUESTION {question["question_order"]}
+
+Question:
+
+{question["question"]}
+
+Question Type:
+
+{question["question_type"]}
+
+Difficulty:
+
+{question["difficulty_level"]}
+
+Evaluation Dimensions:
+
+{json.dumps(question["evaluation_dimensions"], indent=2)}
+
+Expected Answer Points:
+
+{json.dumps(question["expected_answer_points"], indent=2)}
+
+--------------------------------------------------------
+
+Candidate Answer
+
+{question.get("transcript")}
+
+========================================================
+
+"""
+
+    return prompt

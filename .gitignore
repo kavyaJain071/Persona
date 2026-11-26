@@ -1,4 +1,7 @@
 key.env
+.env
+.env.*
+!.env.example
 .venv/
 
 # Logs
@@ -25,3 +28,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python
+__pycache__/
+*.py[cod]

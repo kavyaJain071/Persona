@@ -1,0 +1,72 @@
+import os
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from flask import abort
+from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / ".env")
+
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")
+MONGODB_DATABASE = os.getenv("MONGODB_DATABASE")
+
+mongo_client = MongoClient(
+    MONGODB_URI,
+    serverSelectionTimeoutMS=5000,
+    tz_aware=True,
+)
+mongo_db = (
+    mongo_client[MONGODB_DATABASE]
+    if MONGODB_DATABASE
+    else mongo_client.get_default_database("persona")
+)
+
+users = mongo_db["users"]
+roles = mongo_db["roles"]
+roadmaps = mongo_db["roadmaps"]
+roadmap_progress = mongo_db["roadmap_step_progress"]
+interview_sessions = mongo_db["interview_sessions"]
+interview_questions = mongo_db["interview_questions"]
+
+
+def initialize_database() -> None:
+    mongo_client.admin.command("ping")
+    users.create_index([("username", ASCENDING)], unique=True)
+    roadmaps.create_index([("user_id", ASCENDING)])
+    roadmap_progress.create_index(
+        [("roadmap_id", ASCENDING), ("step_number", ASCENDING)],
+        unique=True,
+    )
+    interview_sessions.create_index(
+        [("roadmap_id", ASCENDING), ("started_at", DESCENDING)]
+    )
+    interview_questions.create_index(
+        [("session_id", ASCENDING), ("question_order", ASCENDING)],
+        unique=True,
+    )
+
+
+def next_id(collection_name: str) -> int:
+    counter = mongo_db.counters.find_one_and_update(
+        {"_id": collection_name},
+        {"$inc": {"sequence": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return counter["sequence"]
+
+
+def insert_document(collection_name: str, values: dict[str, Any]) -> dict[str, Any]:
+    document = {"_id": next_id(collection_name), **values}
+    mongo_db[collection_name].insert_one(document)
+    return document
+
+
+def find_or_404(collection, query: dict[str, Any]) -> dict[str, Any]:
+    document = collection.find_one(query)
+    if document is None:
+        abort(404)
+    return document

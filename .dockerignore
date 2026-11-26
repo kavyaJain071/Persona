@@ -1,0 +1,10 @@
+node_modules
+.venv
+.git
+.gitignore
+__pycache__
+*.pyc
+.env
+instance
+dist
+.vscode
