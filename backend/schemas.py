@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class RoadmapTopic(BaseModel):
@@ -161,3 +161,23 @@ class InterviewFeedbackOutput(BaseModel):
         ):
             raise ValueError("feedback question orders must range from 1 to 10")
         return self
+
+
+class TopicPracticeCardOutput(BaseModel):
+    practice_type: Literal["concept", "application", "scenario", "behavioral", "coding"]
+    question: str = Field(min_length=1)
+    expected_answer_points: list[str] = Field(min_length=1)
+    reference_answer: str = Field(min_length=1)
+
+
+class TopicPracticeOutput(BaseModel):
+    cards: list[TopicPracticeCardOutput]
+
+    @field_validator("cards")
+    @classmethod
+    def contains_five_cards(
+        cls, value: list[TopicPracticeCardOutput]
+    ) -> list[TopicPracticeCardOutput]:
+        if len(value) != 5:
+            raise ValueError("exactly 5 topic practice cards are required")
+        return value

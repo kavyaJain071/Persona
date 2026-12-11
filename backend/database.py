@@ -31,6 +31,7 @@ roadmap_progress = mongo_db["roadmap_step_progress"]
 interview_sessions = mongo_db["interview_sessions"]
 interview_questions = mongo_db["interview_questions"]
 preparation_tasks = mongo_db["preparation_tasks"]
+topic_practice_cards = mongo_db["topic_practice_cards"]
 
 
 def initialize_database() -> None:
@@ -47,6 +48,19 @@ def initialize_database() -> None:
     )
     preparation_tasks.create_index(
         [("user_id", ASCENDING), ("status", ASCENDING), ("scheduled_date", ASCENDING)]
+    )
+    topic_practice_cards.create_index(
+        [
+            ("user_id", ASCENDING),
+            ("roadmap_id", ASCENDING),
+            ("step_number", ASCENDING),
+            ("topic_index", ASCENDING),
+            ("card_order", ASCENDING),
+        ],
+        unique=True,
+    )
+    topic_practice_cards.create_index(
+        [("user_id", ASCENDING), ("due_on", ASCENDING)]
     )
     interview_sessions.create_index(
         [("roadmap_id", ASCENDING), ("started_at", DESCENDING)]

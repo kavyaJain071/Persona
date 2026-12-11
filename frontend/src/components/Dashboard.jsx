@@ -3,6 +3,7 @@ import RoleGrid from "./RoleGrid";
 import useUser from "../context/UserContext";
 import RoadmapCard from "./RoadmapCard";
 import DailyPreparationPlan from "./DailyPreparationPlan";
+import TopicReviewSummary from "./TopicReviewSummary";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import {
@@ -157,6 +158,7 @@ function Dashboard() {
         </div>
 
         <DailyPreparationPlan />
+        <TopicReviewSummary />
 
         {dashboardError && (
           <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">

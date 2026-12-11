@@ -2,7 +2,11 @@ import unittest
 
 from pydantic import ValidationError
 
-from backend.schemas import InterviewQuestionsOutput, OverallFeedback
+from backend.schemas import (
+    InterviewQuestionsOutput,
+    OverallFeedback,
+    TopicPracticeOutput,
+)
 
 
 class OutputSchemaTests(unittest.TestCase):
@@ -45,6 +49,22 @@ class OutputSchemaTests(unittest.TestCase):
                 recommendations=["recommendation"] * 5,
                 summary="Summary",
             )
+
+    def test_topic_practice_output_requires_five_supported_cards(self):
+        card = {
+            "practice_type": "concept",
+            "question": "Explain the concept.",
+            "expected_answer_points": ["Describe the core idea"],
+            "reference_answer": "A concise explanation.",
+        }
+
+        parsed = TopicPracticeOutput(cards=[card] * 5)
+
+        self.assertEqual(len(parsed.cards), 5)
+        with self.assertRaises(ValidationError):
+            TopicPracticeOutput(cards=[card] * 4)
+        with self.assertRaises(ValidationError):
+            TopicPracticeOutput(cards=[{**card, "practice_type": "unknown"}] * 5)
 
 
 if __name__ == "__main__":

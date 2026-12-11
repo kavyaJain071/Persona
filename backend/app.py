@@ -19,12 +19,14 @@ from .database import (
     roadmap_progress,
     roadmaps,
     roles,
+    topic_practice_cards,
     users,
 )
 from .prompts import (
     build_feedback_prompt,
     build_interview_prompt,
     build_roadmap_prompt,
+    build_topic_practice_prompt,
 )
 from .preparation import (
     build_preparation_task_specs,
@@ -34,7 +36,9 @@ from .schemas import (
     InterviewFeedbackOutput,
     InterviewQuestionsOutput,
     RoadmapOutput,
+    TopicPracticeOutput,
 )
+from .topic_practice import schedule_next_review
 
 
 app = Flask(__name__)
@@ -144,6 +148,20 @@ def _preparation_task_response(task: dict, today: date) -> dict:
         "interview_focus": task.get("interview_focus", []),
         "scheduled_date": scheduled_date,
         "is_overdue": scheduled_date < today.isoformat(),
+    }
+
+
+def _topic_practice_card_response(card: dict) -> dict:
+    return {
+        "id": card["_id"],
+        "card_order": card["card_order"],
+        "practice_type": card["practice_type"],
+        "question": card["question"],
+        "expected_answer_points": card["expected_answer_points"],
+        "reference_answer": card["reference_answer"],
+        "due_on": card["due_on"],
+        "repetitions": card.get("repetitions", 0),
+        "interval_days": card.get("interval_days", 0),
     }
 
 
@@ -392,6 +410,228 @@ def update_preparation_task(task_id: int):
     return jsonify({
         "success": True,
         "scheduled_date": requested_date.isoformat(),
+    })
+
+
+@app.route("/topic-practice", methods=["POST"])
+def get_topic_practice():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "Invalid topic practice request"}), 400
+    roadmap_id = data.get("roadmap_id")
+    step_number = data.get("step_number")
+    topic_index = data.get("topic_index")
+    if (
+        type(roadmap_id) is not int
+        or type(step_number) is not int
+        or type(topic_index) is not int
+        or topic_index < 0
+    ):
+        return jsonify({"success": False, "message": "Invalid topic practice request"}), 400
+
+    roadmap = _owned_roadmap(roadmap_id)
+    roadmap_steps = (roadmap.get("roadmap_json") or {}).get("roadmap") or []
+    if not isinstance(roadmap_steps, list):
+        return jsonify({"success": False, "message": "Roadmap topic not found"}), 404
+    step = next(
+        (
+            item
+            for item in roadmap_steps
+            if isinstance(item, dict) and item.get("step_number") == step_number
+        ),
+        None,
+    )
+    topics = (step.get("topics") or []) if step else []
+    if not isinstance(topics, list):
+        return jsonify({"success": False, "message": "Roadmap topic not found"}), 404
+    if step is None or topic_index >= len(topics) or not isinstance(topics[topic_index], dict):
+        return jsonify({"success": False, "message": "Roadmap topic not found"}), 404
+
+    topic = topics[topic_index]
+    query = {
+        "user_id": user_id,
+        "roadmap_id": roadmap_id,
+        "step_number": step_number,
+        "topic_index": topic_index,
+    }
+    cards = list(topic_practice_cards.find(query).sort("card_order", 1))
+    if len(cards) < 5:
+        if generation_graph is None:
+            return jsonify({
+                "success": False,
+                "message": "AI topic practice is unavailable. Configure FLASK_API_KEY and restart the API.",
+            }), 503
+
+        role = roles.find_one({"_id": roadmap["role_id"]})
+        role_title = role.get("title", "Interview preparation") if role else "Interview preparation"
+        prompt = build_topic_practice_prompt(
+            role_title,
+            step,
+            topic,
+            roadmap.get("experience_level", "beginner"),
+        )
+        try:
+            generated = _generate_output(prompt, TopicPracticeOutput)
+        except Exception:
+            app.logger.exception("Topic practice generation failed")
+            return jsonify({
+                "success": False,
+                "message": "Could not generate topic practice cards. Please try again.",
+            }), 500
+
+        created_at = datetime.now(IST)
+        existing_orders = {card["card_order"] for card in cards}
+        for card_order, card in enumerate(generated["cards"], start=1):
+            if card_order in existing_orders:
+                continue
+            card_query = {**query, "card_order": card_order}
+            try:
+                topic_practice_cards.update_one(
+                    card_query,
+                    {"$setOnInsert": {
+                        "_id": next_id("topic_practice_cards"),
+                        **card,
+                        **query,
+                        "card_order": card_order,
+                        "roadmap_title": role_title,
+                        "topic_name": topic.get("name", "Roadmap topic"),
+                        "due_on": datetime.now(IST).date().isoformat(),
+                        "repetitions": 0,
+                        "interval_days": 0,
+                        "ease_factor": 2.5,
+                        "last_reviewed_at": None,
+                        "created_at": created_at,
+                    }},
+                    upsert=True,
+                )
+            except DuplicateKeyError:
+                if topic_practice_cards.find_one(card_query) is None:
+                    raise
+        cards = list(topic_practice_cards.find(query).sort("card_order", 1))
+
+    today = datetime.now(IST).date().isoformat()
+    due_cards = [card for card in cards if card["due_on"] <= today]
+    next_review_on = min(
+        (card["due_on"] for card in cards if card["due_on"] > today),
+        default=None,
+    )
+    return jsonify({
+        "success": True,
+        "roadmap_id": roadmap_id,
+        "roadmap_title": cards[0].get("roadmap_title", "Interview preparation"),
+        "step_number": step_number,
+        "topic_index": topic_index,
+        "topic_name": topic.get("name", "Roadmap topic"),
+        "cards": [_topic_practice_card_response(card) for card in due_cards],
+        "total_cards": len(cards),
+        "next_review_on": next_review_on,
+    })
+
+
+@app.route("/topic-practice/reviews")
+def get_topic_practice_reviews():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    today = datetime.now(IST).date().isoformat()
+    due_cards = topic_practice_cards.find({
+        "user_id": user_id,
+        "due_on": {"$lte": today},
+    })
+    grouped_reviews = {}
+    for card in due_cards:
+        key = (
+            card["roadmap_id"],
+            card["step_number"],
+            card["topic_index"],
+        )
+        review = grouped_reviews.setdefault(key, {
+            "roadmap_id": card["roadmap_id"],
+            "roadmap_title": card.get("roadmap_title", "Interview preparation"),
+            "step_number": card["step_number"],
+            "topic_index": card["topic_index"],
+            "topic_name": card.get("topic_name", "Roadmap topic"),
+            "due_count": 0,
+        })
+        review["due_count"] += 1
+
+    reviews = sorted(
+        grouped_reviews.values(),
+        key=lambda item: (
+            item["roadmap_id"],
+            item["step_number"],
+            item["topic_index"],
+        ),
+    )
+    return jsonify({"today": today, "reviews": reviews})
+
+
+@app.route("/topic-practice/cards/<int:card_id>/review", methods=["POST"])
+def review_topic_practice_card(card_id: int):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    data = request.get_json(silent=True) or {}
+    rating = data.get("rating") if isinstance(data, dict) else None
+    if not isinstance(rating, str) or rating not in {"again", "hard", "good", "easy"}:
+        return jsonify({
+            "success": False,
+            "message": "Choose Again, Hard, Good, or Easy after reviewing the answer.",
+        }), 400
+
+    card_query = {"_id": card_id, "user_id": user_id}
+    card = topic_practice_cards.find_one(card_query)
+    if card is None:
+        return jsonify({"success": False, "message": "Practice card not found"}), 404
+
+    today = datetime.now(IST).date()
+    if card["due_on"] > today.isoformat():
+        return jsonify({"success": False, "message": "This practice card is not due yet"}), 409
+    schedule = schedule_next_review(
+        rating,
+        card.get("repetitions", 0),
+        card.get("interval_days", 0),
+        card.get("ease_factor", 2.5),
+        today,
+    )
+    result = topic_practice_cards.update_one(
+        {
+            **card_query,
+            "due_on": {"$lte": today.isoformat()},
+            "last_reviewed_at": card.get("last_reviewed_at"),
+        },
+        {"$set": {
+            **schedule,
+            "last_reviewed_at": datetime.now(IST),
+        }},
+    )
+    if result.matched_count == 0:
+        return jsonify({
+            "success": False,
+            "message": "This practice card was already reviewed. Refresh your reviews.",
+        }), 409
+
+    next_card = topic_practice_cards.find_one(
+        {
+            "user_id": user_id,
+            "roadmap_id": card["roadmap_id"],
+            "step_number": card["step_number"],
+            "topic_index": card["topic_index"],
+        },
+        sort=[("due_on", 1)],
+    )
+    return jsonify({
+        "success": True,
+        "due_on": schedule["due_on"],
+        "next_review_on": next_card["due_on"] if next_card else None,
+        "repetitions": schedule["repetitions"],
+        "interval_days": schedule["interval_days"],
     })
 
 

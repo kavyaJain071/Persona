@@ -64,7 +64,12 @@ Run backend schema tests from the repository root:
 - A daily preparation plan derived from each roadmap, with study checklists,
   completed-task tracking, visible carry-forward for overdue tasks, and manual
   rescheduling.
+- AI-generated topic practice cards with reference answers and a spaced-review
+  schedule based on how well the student recalled each answer.
 - Roadmap progress and average completed-interview scores on the dashboard.
+
+Generating a new topic practice set requires `FLASK_API_KEY`. Previously saved
+cards and their due reviews remain available without generating another set.
 
 ## Legacy SQLite migration
 

@@ -340,6 +340,15 @@ function RoadmapPage() {
                                   ))}
                                 </div>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => navigate(
+                                  `/roadmap/${id}/practice/${step.step_number}/${idx}`,
+                                )}
+                                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                              >
+                                <BookOpen size={14} /> Practice this topic
+                              </button>
                             </div>
                           ))}
                         </div>

@@ -13,6 +13,7 @@ import FeedbackPage from './components/FeedbackPage'
 import LoadingScreen from './components/LoadingScreen'
 import InterviewPage from './components/InterviewPage'
 import PastInterviews from './components/PastInterviews'
+import TopicPracticePage from './components/TopicPracticePage'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
@@ -91,6 +92,10 @@ function App() {
             <Route
               path="/roadmap/:id"
               element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <RoadmapPage />}
+            />
+            <Route
+              path="/roadmap/:id/practice/:stepNumber/:topicIndex"
+              element={<TopicPracticePage />}
             />
             <Route path="/interview/:id" element={<InterviewPage />} />
             <Route
