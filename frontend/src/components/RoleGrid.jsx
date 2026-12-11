@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import RoleCard from "./RoleCard";
 import { Search, Compass } from "lucide-react";
+import { apiFetch } from "../api";
 
 function RoleGrid({ embedded = false }) {
   const [roles, setRoles] = useState([]);
@@ -8,7 +9,7 @@ function RoleGrid({ embedded = false }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("http://localhost:5000/roles")
+    apiFetch("/roles")
       .then((res) => res.json())
       .then((data) => {
         setRoles(data);

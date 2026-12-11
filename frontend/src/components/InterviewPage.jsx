@@ -20,6 +20,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import Editor from "@monaco-editor/react";
 import VoiceVisualizer from "./VoiceVisualizer";
 import useTheme from "../context/ThemeContext";
+import { apiFetch } from "../api";
 
 export default function InterviewPage() {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ export default function InterviewPage() {
 
   const [quesChange, setQuesChange] = useState(0);
   const [questionNumber, setQuestionNumber] = useState(1);
+  const [totalQuestions, setTotalQuestions] = useState(10);
 
   const savedTranscript = useRef("");
   const [currentTranscript, setCurrentTranscript] = useState("");
@@ -49,10 +51,12 @@ export default function InterviewPage() {
   // Voice & Speech controls
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
-  const [speechAvailable, setSpeechAvailable] = useState(true);
   const [speechError, setSpeechError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [submissionError, setSubmissionError] = useState("");
 
   const recognitionRef = useRef(null);
+  const isMicMutedRef = useRef(isMicMuted);
   const utteranceRef = useRef(null);
 
   // Stop any active speech synthesis
@@ -118,10 +122,12 @@ export default function InterviewPage() {
 
     async function fetchQuestionDetails() {
       try {
-        const res = await fetch(`http://localhost:5000/fetch_interview/${id}/current`);
+        const res = await apiFetch(`/fetch_interview/${id}/current`);
         const data = await res.json();
 
         if (res.ok && data.question) {
+          setQuestionNumber(data.question_number);
+          setTotalQuestions(data.total_questions);
           setQuestionId(data.question["id"]);
           setQuestion(data.question["question"]);
           const pTime = data.question["thinking_time"] || 15;
@@ -129,10 +135,14 @@ export default function InterviewPage() {
           setPrepTime(pTime);
           setMaxTime(mTime);
           setHint(data.question["hint"] || "Structure your answer: Context, Action, Result, and Key Learnings.");
+          setLoadError("");
           setState("preparing");
+        } else {
+          throw new Error(data.message || "Could not load this interview question.");
         }
       } catch (err) {
         console.error("Failed to fetch question:", err);
+        setLoadError(err.message || "Could not load this interview question.");
       }
     }
 
@@ -221,7 +231,7 @@ export default function InterviewPage() {
           }
           setCurrentTranscript("");
 
-          if (!isIntentionallyStopped && !isMicMuted) {
+          if (!isIntentionallyStopped && !isMicMutedRef.current) {
             try {
               recognition.start();
             } catch (e) {
@@ -239,7 +249,6 @@ export default function InterviewPage() {
           }
         };
       } else {
-        setSpeechAvailable(false);
         setSpeechError("Web Speech API is not supported in this browser. You can type your answer below.");
       }
 
@@ -282,9 +291,8 @@ export default function InterviewPage() {
         try {
           const finalSubmission = `${ans.trim()}${code.trim() ? `\n\n\`\`\`\n${code.trim()}\n\`\`\`` : ""}`;
 
-          const res = await fetch(`http://localhost:5000/interview/${id}/answer`, {
+          const res = await apiFetch(`/interview/${id}/answer`, {
             method: "POST",
-            credentials: "include",
             headers: {
               "Content-Type": "application/json",
             },
@@ -296,17 +304,24 @@ export default function InterviewPage() {
           });
 
           const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.message || "Your answer could not be saved.");
+          }
 
           if (data["finished"]) {
             navigate(`/feedback/${id}`);
-          } else {
+          } else if (data.next_question) {
             setQuestionNumber((prev) => prev + 1);
+            setSubmissionError("");
+            setState("loading");
             setQuesChange((prev) => prev + 1);
+          } else {
+            throw new Error("The server did not confirm that your answer was saved.");
           }
         } catch (err) {
           console.error("Submission failed:", err);
-          // Fallback advance
-          setQuesChange((prev) => prev + 1);
+          setSubmissionError(err.message || "Your answer could not be saved. Please retry.");
+          setState("submitError");
         }
       }
 
@@ -319,6 +334,7 @@ export default function InterviewPage() {
     if (state !== "answering") return;
 
     if (isMicMuted) {
+      isMicMutedRef.current = false;
       setIsMicMuted(false);
       if (recognitionRef.current) {
         try {
@@ -326,6 +342,7 @@ export default function InterviewPage() {
         } catch (e) {}
       }
     } else {
+      isMicMutedRef.current = true;
       setIsMicMuted(true);
       if (recognitionRef.current) {
         try {
@@ -344,6 +361,7 @@ export default function InterviewPage() {
 
   // Explicit submit / next
   const handleNextQuestion = () => {
+    setSubmissionError("");
     stopSpeaking();
     if (recognitionRef.current) {
       try {
@@ -369,6 +387,8 @@ export default function InterviewPage() {
           : { label: "Live Listening", color: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300/40" };
       case "submitting":
         return { label: "Analyzing Response...", color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300" };
+      case "submitError":
+        return { label: "Answer Not Saved", color: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300" };
       default:
         return { label: "In Progress", color: "bg-slate-100 text-slate-700" };
     }
@@ -396,9 +416,27 @@ export default function InterviewPage() {
             </button>
             <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
             <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Question #{questionNumber}
+              Question #{questionNumber} of {totalQuestions}
             </span>
           </div>
+
+          {loadError && (
+            <div role="alert" className="flex items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+              <span>{loadError}</span>
+              <button
+                onClick={() => setQuesChange((prev) => prev + 1)}
+                className="shrink-0 rounded-lg bg-white px-3 py-1.5 font-semibold text-rose-700 dark:bg-slate-900 dark:text-rose-300"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {submissionError && (
+            <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+              {submissionError} Your answer is still here; retry the submission or edit it before trying again.
+            </div>
+          )}
 
           <div className="flex items-center gap-3">
             {/* Status Badge */}
@@ -648,11 +686,17 @@ export default function InterviewPage() {
           </button>
 
           <button
-            onClick={handleNextQuestion}
-            disabled={state === "submitting"}
+            onClick={state === "submitError" ? () => setState("submitting") : handleNextQuestion}
+            disabled={state === "submitting" || state === "loading"}
             className="flex items-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-semibold shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 transition duration-200 disabled:opacity-60"
           >
-            <span>{state === "submitting" ? "Submitting..." : "Submit & Next Question"}</span>
+            <span>
+              {state === "submitting"
+                ? "Submitting..."
+                : state === "submitError"
+                  ? "Retry Submission"
+                  : "Submit & Next Question"}
+            </span>
             <ArrowRight size={18} />
           </button>
         </div>

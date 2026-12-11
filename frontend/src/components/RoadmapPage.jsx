@@ -16,7 +16,11 @@ import {
   Code2,
   History,
   ArrowRight,
+  Building2,
+  CalendarDays,
+  Gauge,
 } from "lucide-react";
+import { apiFetch } from "../api";
 
 function RoadmapPage() {
   const navigate = useNavigate();
@@ -26,43 +30,45 @@ function RoadmapPage() {
   const [currentStep, setCurrentStep] = useState(null);
   const [expandedStep, setExpandedStep] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const handleStartInterview = async (stepNumber) => {
     setLoading(true);
+    setError("");
 
     try {
-      const res = await fetch("http://localhost:5000/generate-interview", {
+      const res = await apiFetch("/generate-interview", {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          roadmap_id: id,
+          roadmap_id: Number(id),
           step_number: stepNumber,
         }),
       });
 
       const data = await res.json();
 
-      if (data.success) {
+      if (res.ok && data.success) {
         navigate(`/interview/${data.session_id}`);
+      } else {
+        setError(data.message || "Could not start this interview. Please try again.");
       }
     } catch (err) {
       console.error("Failed to generate interview", err);
+      setError("Could not connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetch(`http://localhost:5000/roadmap/${id}`, {
-      credentials: "include",
-    })
+    apiFetch(`/roadmap/${id}`)
       .then((res) => {
         if (!res.ok) {
-          navigate("/");
-          return null;
+          throw new Error("This roadmap could not be found or is no longer available.");
         }
         return res.json();
       })
@@ -76,11 +82,30 @@ function RoadmapPage() {
       })
       .catch((err) => {
         console.error(err);
+        setError(err.message || "Could not load this roadmap.");
+      })
+      .finally(() => {
+        setPageLoading(false);
       });
   }, [id, navigate]);
 
-  if (!roadmap) {
+  if (pageLoading) {
     return <LoadingScreen title="Loading your roadmap..." />;
+  }
+  if (!roadmap) {
+    return (
+      <div className="min-h-screen pt-28 px-4">
+        <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+          <button
+            onClick={() => navigate("/")}
+            className="mt-5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Return to dashboard
+          </button>
+        </div>
+      </div>
+    );
   }
   if (loading) {
     return <LoadingScreen title="Preparing your AI interview..." />;
@@ -88,7 +113,7 @@ function RoadmapPage() {
 
   const steps = roadmap.roadmap || [];
   const totalSteps = steps.length;
-  const completedSteps = Math.max(0, (currentStep || 1) - 1);
+  const completedSteps = Math.min(totalSteps, Math.max(0, (currentStep || 1) - 1));
   const progressPercent = totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
 
   return (
@@ -107,6 +132,12 @@ function RoadmapPage() {
             {roadmap.role} Roadmap
           </span>
         </div>
+
+        {error && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+            {error}
+          </p>
+        )}
 
         {/* Header Hero Card */}
         <div className="relative overflow-hidden bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-6">
@@ -129,6 +160,22 @@ function RoadmapPage() {
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
             Progress step-by-step through voice-simulated interviews. Review AI evaluation, solidify key architectural patterns, and unlock subsequent milestone rounds.
           </p>
+
+          <div className="flex flex-wrap gap-2">
+            {roadmap.target_company && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
+                <Building2 size={14} /> Target: {roadmap.target_company}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <Gauge size={14} /> {roadmap.experience_level} · {roadmap.weekly_hours} hrs/week
+            </span>
+            {roadmap.target_date && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <CalendarDays size={14} /> Target date: {roadmap.target_date}
+              </span>
+            )}
+          </div>
 
           {/* Progress Bar */}
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import RoleGrid from "./RoleGrid";
 import useUser from "../context/UserContext";
 import RoadmapCard from "./RoadmapCard";
+import DailyPreparationPlan from "./DailyPreparationPlan";
 import { useNavigate } from "react-router-dom";
+import { apiFetch } from "../api";
 import {
   Sparkles,
   MapPin,
@@ -15,24 +17,49 @@ import {
 
 function Dashboard() {
   const navigate = useNavigate();
-  const { userId, userName } = useUser();
+  const { userName } = useUser();
   const [roadmaps, setRoadmaps] = useState([]);
+  const [interviews, setInterviews] = useState([]);
   const [loadingRoadmaps, setLoadingRoadmaps] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
 
   useEffect(() => {
-    fetch("http://localhost:5000/roadmaps", {
-      credentials: "include",
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setRoadmaps(data || []);
-        setLoadingRoadmaps(false);
+    Promise.all([
+      apiFetch("/roadmaps"),
+      apiFetch("/past-interviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roadmap_id: -1, roadmap_step_id: -1 }),
+      }),
+    ])
+      .then(async ([roadmapsResponse, interviewsResponse]) => {
+        if (!roadmapsResponse.ok || !interviewsResponse.ok) {
+          throw new Error("Could not load your preparation progress.");
+        }
+        const [roadmapData, interviewData] = await Promise.all([
+          roadmapsResponse.json(),
+          interviewsResponse.json(),
+        ]);
+        setRoadmaps(Array.isArray(roadmapData) ? roadmapData : []);
+        setInterviews(interviewData.past_interviews || []);
+        setDashboardError("");
       })
       .catch((err) => {
-        console.error("Failed to load roadmaps", err);
+        console.error("Failed to load dashboard", err);
+        setDashboardError(err.message || "Could not load your preparation progress.");
+      })
+      .finally(() => {
         setLoadingRoadmaps(false);
       });
-  }, [userId]);
+  }, []);
+
+  const completedInterviews = interviews.filter((interview) => interview.overall_score != null);
+  const averageScore = completedInterviews.length
+    ? Math.round(
+        completedInterviews.reduce((total, interview) => total + interview.overall_score, 0) /
+          completedInterviews.length
+      )
+    : null;
 
   return (
     <div className="min-h-screen pt-24 pb-24 px-4 sm:px-6 md:px-10">
@@ -106,10 +133,10 @@ function Dashboard() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Interactive Practice
+                Completed Mock Interviews
               </p>
               <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                Real-Time Voice
+                {completedInterviews.length}
               </p>
             </div>
           </div>
@@ -120,14 +147,22 @@ function Dashboard() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                AI Evaluation
+                Average Interview Score
               </p>
               <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                Rubric & Code
+                {averageScore == null ? "Not scored yet" : `${averageScore}/100`}
               </p>
             </div>
           </div>
         </div>
+
+        <DailyPreparationPlan />
+
+        {dashboardError && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+            {dashboardError}
+          </p>
+        )}
 
         {/* Ongoing Roadmaps Section */}
         <div className="space-y-6">

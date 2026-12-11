@@ -2,7 +2,15 @@ import json
 from typing import Any
 
 
-def build_roadmap_prompt(role_title: str, mode: str, topics: Any) -> str:
+def build_roadmap_prompt(
+    role_title: str,
+    mode: str,
+    topics: Any,
+    experience_level: str = "beginner",
+    target_company: str = "",
+    weekly_hours: int = 5,
+    target_date: str = "",
+) -> str:
     return f"""
 You are an expert technical interview coach, senior software engineer,
 hiring manager, and curriculum designer.
@@ -34,6 +42,15 @@ SELECTED TOPICS
 {json.dumps(topics, indent=2)}
 
 --------------------------------------------------
+CANDIDATE CONTEXT
+--------------------------------------------------
+
+Experience level: {experience_level}
+Target company: {target_company or "Not specified"}
+Study time available per week: {weekly_hours} hours
+Target interview date: {target_date or "Not specified"}
+
+--------------------------------------------------
 ROADMAP REQUIREMENTS
 --------------------------------------------------
 
@@ -48,6 +65,14 @@ The roadmap must:
 5. Include revision checkpoints.
 6. Include interview checkpoints.
 7. Include coding checkpoints whenever appropriate.
+8. Adapt the depth and pacing to the candidate's experience and weekly hours.
+9. When a target company is provided, include practical company research and
+   role-alignment exercises without inventing company-specific facts.
+10. Include behavioral preparation: help the candidate build STAR stories from
+    projects, coursework, internships, volunteering, or other real experience.
+11. Include repeated mock interview and revision checkpoints instead of treating
+    a single interview attempt as proof of readiness.
+12. Make each step actionable with realistic study and practice tasks.
 
 --------------------------------------------------
 FOR EACH STEP
@@ -224,15 +249,17 @@ For EACH question evaluate:
 
 2. Communication (0-100)
 
-3. Speech Quality (0-100)
+3. Verbal Delivery (0-100)
 
-Speech quality should consider:
+Verbal delivery is evaluated from the text transcript only. Consider:
 
 - filler words
-- response length
-- confidence
-- clarity
+- concise, well-organized phrasing
+- whether the candidate directly answers the question
 
+Do not infer accent, pronunciation, vocal confidence, pace, or other audio
+characteristics because no audio recording is provided. If the transcript does
+not provide enough evidence, avoid making unsupported claims.
 Do NOT be overly generous.
 
 A score above 90 should be rare.

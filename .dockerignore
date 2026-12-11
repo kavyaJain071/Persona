@@ -8,3 +8,10 @@ __pycache__
 instance
 dist
 .vscode
+node_modules
+frontend/node_modules
+frontend/dist
+key.env
+instance
+.env
+.git

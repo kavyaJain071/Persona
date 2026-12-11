@@ -11,6 +11,7 @@ import {
   Sparkles,
   ChevronDown,
 } from "lucide-react";
+import { apiFetch } from "../api";
 
 function Navbar({ isLoggingOut, setIsLoggingOut }) {
   const navigate = useNavigate();
@@ -36,9 +37,8 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
     setDropdownOpen(false);
 
     try {
-      const res = await fetch("http://localhost:5000/logout", {
+      const res = await apiFetch("/logout", {
         method: "POST",
-        credentials: "include",
       });
 
       const data = await res.json();
@@ -182,9 +182,10 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
 
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                disabled={isLoggingOut}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition disabled:opacity-60"
               >
-                <LogOut size={15} /> Logout
+                <LogOut size={15} /> {isLoggingOut ? "Logging out..." : "Logout"}
               </button>
             </div>
           )}

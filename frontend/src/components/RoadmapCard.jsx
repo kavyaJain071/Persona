@@ -20,7 +20,15 @@ function RoadmapCard({ roadmap }) {
     Monitor,
     Bot,
   };
-  const Icon = iconMap[roadmap.icon] || Bot;
+  const Icon = iconMap[roadmap.role_icon] || Bot;
+  const completedSteps = Math.min(
+    roadmap.step_count || 0,
+    Math.max(0, (roadmap.current_step || 1) - 1)
+  );
+  const progress = roadmap.step_count
+    ? Math.round((completedSteps / roadmap.step_count) * 100)
+    : 0;
+  const isComplete = roadmap.step_count > 0 && completedSteps === roadmap.step_count;
 
   return (
     <div className="group relative bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:shadow-indigo-500/5 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between">
@@ -31,9 +39,13 @@ function RoadmapCard({ roadmap }) {
             <Icon size={26} />
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Active
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+            isComplete
+              ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200/60 dark:border-indigo-800/60"
+              : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-800/60"
+          }`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${isComplete ? "bg-indigo-500" : "bg-emerald-500 animate-pulse"}`} />
+            {isComplete ? "Complete" : "Active"}
           </span>
         </div>
 
@@ -42,8 +54,24 @@ function RoadmapCard({ roadmap }) {
             {roadmap.role_title}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Personalized preparation journey
+            {roadmap.target_company
+              ? `Personalized for ${roadmap.target_company}`
+              : "Personalized preparation journey"}
           </p>
+          {roadmap.step_count > 0 && (
+            <div className="mt-4 space-y-1.5">
+              <div className="flex justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span>{completedSteps} of {roadmap.step_count} steps</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-indigo-500 transition-all"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -54,7 +82,7 @@ function RoadmapCard({ roadmap }) {
             navigate("/past-interviews", {
               state: {
                 roadmapId: roadmap.roadmap_id,
-                roadmapStepId: -1,
+                stepNumber: -1,
               },
             })
           }

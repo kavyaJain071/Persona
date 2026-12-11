@@ -1,10 +1,9 @@
 import os
-import time
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from flask import Flask, jsonify, request, session
-from flask_cors import CORS
+from flask import Flask, abort, jsonify, request, session
+from pymongo.errors import DuplicateKeyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
@@ -15,6 +14,8 @@ from .database import (
     interview_questions,
     interview_sessions,
     mongo_db,
+    next_id,
+    preparation_tasks,
     roadmap_progress,
     roadmaps,
     roles,
@@ -24,6 +25,10 @@ from .prompts import (
     build_feedback_prompt,
     build_interview_prompt,
     build_roadmap_prompt,
+)
+from .preparation import (
+    build_preparation_task_specs,
+    schedule_task_dates,
 )
 from .schemas import (
     InterviewFeedbackOutput,
@@ -35,26 +40,131 @@ from .schemas import (
 app = Flask(__name__)
 IST = ZoneInfo("Asia/Kolkata")
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+if not app.config["SECRET_KEY"]:
+    raise ValueError("SECRET_KEY is not set")
 app.config["SESSION_COOKIE_DOMAIN"] = False
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False,
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true",
 )
 
 API_KEY = os.getenv("FLASK_API_KEY")
-if not API_KEY:
-    raise ValueError("API_KEY is not set")
-
 initialize_database()
-generation_graph = create_generation_graph(API_KEY)
+generation_graph = create_generation_graph(API_KEY) if API_KEY else None
+
+
+def _generate_output(prompt: str, output_schema):
+    if generation_graph is None:
+        return None
+    return generate_output(generation_graph, prompt, output_schema)
+
+
+def _owned_roadmap(roadmap_id: int) -> dict:
+    user_id = session.get("user_id")
+    if user_id is None:
+        return abort(401)
+    roadmap = roadmaps.find_one({
+        "_id": roadmap_id,
+        "user_id": user_id,
+    })
+    if roadmap is None:
+        return abort(404)
+    return roadmap
+
+
+def _owned_interview(session_id: int) -> tuple[dict, dict]:
+    user_id = session.get("user_id")
+    if user_id is None:
+        return abort(401)
+    interview = interview_sessions.find_one({"_id": session_id})
+    if interview is None:
+        return abort(404)
+    roadmap = roadmaps.find_one({
+        "_id": interview["roadmap_id"],
+        "user_id": user_id,
+    })
+    if roadmap is None:
+        return abort(404)
+    return interview, roadmap
+
+
+def _ensure_preparation_tasks(roadmap: dict, role_title: str, today: date) -> None:
+    task_specs = build_preparation_task_specs(roadmap)
+    scheduled_dates = schedule_task_dates(
+        len(task_specs),
+        roadmap.get("weekly_hours", 5),
+        roadmap.get("target_date", ""),
+        today,
+    )
+    created_at = datetime.now(IST)
+    for task, scheduled_date in zip(task_specs, scheduled_dates):
+        task_query = {
+            "user_id": roadmap["user_id"],
+            "roadmap_id": roadmap["_id"],
+            "task_key": task["task_key"],
+        }
+        if preparation_tasks.find_one(task_query):
+            continue
+        try:
+            preparation_tasks.update_one(
+                task_query,
+                {"$setOnInsert": {
+                    "_id": next_id("preparation_tasks"),
+                    **task,
+                    "user_id": roadmap["user_id"],
+                    "roadmap_id": roadmap["_id"],
+                    "roadmap_title": role_title,
+                    "scheduled_date": scheduled_date,
+                    "status": "pending",
+                    "completed_at": None,
+                    "created_at": created_at,
+                }},
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            if preparation_tasks.find_one(task_query) is None:
+                raise
+
+
+def _preparation_task_response(task: dict, today: date) -> dict:
+    scheduled_date = task["scheduled_date"]
+    return {
+        "id": task["_id"],
+        "roadmap_id": task["roadmap_id"],
+        "roadmap_title": task.get("roadmap_title", "Interview preparation"),
+        "step_number": task["step_number"],
+        "task_type": task["task_type"],
+        "title": task["title"],
+        "objective": task.get("objective", ""),
+        "topic_name": task.get("topic_name", ""),
+        "what_to_study": task.get("what_to_study", []),
+        "key_concepts": task.get("key_concepts", []),
+        "common_mistakes": task.get("common_mistakes", []),
+        "interview_focus": task.get("interview_focus", []),
+        "scheduled_date": scheduled_date,
+        "is_overdue": scheduled_date < today.isoformat(),
+    }
+
+
+@app.route("/health")
+def health():
+    return jsonify({"status": "ok"})
 
 
 @app.route("/register", methods=["POST"])
 def register():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     username = data.get("username")
     password = data.get("password")
+    if not isinstance(username, str) or not username.strip():
+        return jsonify({"success": False, "message": "Username is required"}), 400
+    if not isinstance(password, str) or len(password) < 8:
+        return jsonify({
+            "success": False,
+            "message": "Password must be at least 8 characters",
+        }), 400
+    username = username.strip()
 
     if users.find_one({"username": username}):
         return jsonify({
@@ -62,20 +172,38 @@ def register():
             "message": "Username already exists",
         }), 400
 
-    insert_document("users", {
-        "username": username,
-        "password_hash": generate_password_hash(password),
-        "admin": False,
-    })
+    try:
+        insert_document("users", {
+            "username": username,
+            "password_hash": generate_password_hash(password),
+            "admin": False,
+            "preparation_preferences": {
+                "experience_level": "beginner",
+                "weekly_hours": 5,
+                "target_company": "",
+                "target_date": "",
+            },
+        })
+    except DuplicateKeyError:
+        return jsonify({
+            "success": False,
+            "message": "Username already exists",
+        }), 400
 
     return jsonify({"success": True}), 201
 
 
 @app.route("/login", methods=["POST"])
 def login():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     username = data.get("userNameTmp")
     password = data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        return jsonify({
+            "success": False,
+            "message": "Invalid credentials",
+        }), 401
+    username = username.strip()
     user = users.find_one({"username": username})
 
     if not user or not check_password_hash(user["password_hash"], password):
@@ -86,6 +214,7 @@ def login():
 
     session["user_id"] = user["_id"]
     session["user_name"] = user["username"]
+    session.permanent = True
 
     return jsonify({
         "success": True,
@@ -106,13 +235,13 @@ def me():
     return jsonify({
         "authenticated": True,
         "username": user["username"],
+        "preparation_preferences": user.get("preparation_preferences", {}),
     })
 
 
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
-    time.sleep(0.5)
     return jsonify({"success": True})
 
 
@@ -133,9 +262,137 @@ def dashboard():
                 "roadmap_id": roadmap["_id"],
                 "role_title": role.get("title"),
                 "role_icon": role.get("icon"),
+                "current_step": roadmap.get("current_step", 1),
+                "step_count": len(roadmap.get("roadmap_json", {}).get("roadmap", [])),
+                "target_company": roadmap.get("target_company", ""),
             })
 
     return jsonify(result)
+
+
+@app.route("/preparation-tasks")
+def get_preparation_tasks():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    today = datetime.now(IST).date()
+    user_roadmaps = list(roadmaps.find({"user_id": user_id}))
+    for roadmap in user_roadmaps:
+        role = roles.find_one({"_id": roadmap["role_id"]})
+        _ensure_preparation_tasks(
+            roadmap,
+            role.get("title", "Interview preparation") if role else "Interview preparation",
+            today,
+        )
+
+    pending_tasks = list(preparation_tasks.find({
+        "user_id": user_id,
+        "status": "pending",
+    }))
+    due_tasks = sorted(
+        (
+            task for task in pending_tasks
+            if task["scheduled_date"] <= today.isoformat()
+        ),
+        key=lambda task: (task["scheduled_date"], task["roadmap_id"], task["step_number"]),
+    )
+    upcoming_tasks = [
+        task for task in pending_tasks
+        if task["scheduled_date"] > today.isoformat()
+    ]
+    upcoming_date = min(
+        (task["scheduled_date"] for task in upcoming_tasks),
+        default=None,
+    )
+    upcoming_tasks = sorted(
+        (
+            task for task in upcoming_tasks
+            if task["scheduled_date"] == upcoming_date
+        ),
+        key=lambda task: (task["roadmap_id"], task["step_number"]),
+    )
+
+    return jsonify({
+        "today": today.isoformat(),
+        "has_roadmaps": bool(user_roadmaps),
+        "tasks": [_preparation_task_response(task, today) for task in due_tasks],
+        "upcoming_date": upcoming_date,
+        "upcoming_tasks": [
+            _preparation_task_response(task, today)
+            for task in upcoming_tasks
+        ],
+    })
+
+
+@app.route("/preparation-tasks/<int:task_id>", methods=["PATCH"])
+def update_preparation_task(task_id: int):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "Invalid task request"}), 400
+    action = data.get("action")
+    if not isinstance(action, str) or action not in {"complete", "reschedule"}:
+        return jsonify({"success": False, "message": "Invalid task action"}), 400
+
+    task_query = {"_id": task_id, "user_id": user_id}
+    task = preparation_tasks.find_one(task_query)
+    if task is None:
+        return jsonify({"success": False, "message": "Preparation task not found"}), 404
+
+    if action == "complete":
+        if task.get("status") == "completed":
+            return jsonify({"success": True, "status": "completed"})
+        result = preparation_tasks.update_one(
+            {**task_query, "status": "pending"},
+            {"$set": {
+                "status": "completed",
+                "completed_at": datetime.now(IST),
+            }},
+        )
+        if result.matched_count == 0:
+            return jsonify({
+                "success": False,
+                "message": "This task can no longer be completed.",
+            }), 409
+        return jsonify({"success": True, "status": "completed"})
+
+    scheduled_date = data.get("scheduled_date")
+    if not isinstance(scheduled_date, str):
+        return jsonify({"success": False, "message": "Choose a valid date"}), 400
+    try:
+        requested_date = date.fromisoformat(scheduled_date)
+    except ValueError:
+        return jsonify({"success": False, "message": "Choose a valid date"}), 400
+    if requested_date.isoformat() != scheduled_date:
+        return jsonify({"success": False, "message": "Choose a valid date"}), 400
+    if requested_date < datetime.now(IST).date():
+        return jsonify({
+            "success": False,
+            "message": "Tasks can only be rescheduled for today or a future date",
+        }), 400
+    if task.get("status") != "pending":
+        return jsonify({
+            "success": False,
+            "message": "Completed tasks cannot be rescheduled",
+        }), 409
+
+    result = preparation_tasks.update_one(
+        {**task_query, "status": "pending"},
+        {"$set": {"scheduled_date": requested_date.isoformat()}},
+    )
+    if result.matched_count == 0:
+        return jsonify({
+            "success": False,
+            "message": "This task can no longer be rescheduled.",
+        }), 409
+    return jsonify({
+        "success": True,
+        "scheduled_date": requested_date.isoformat(),
+    })
 
 
 @app.route("/roles")
@@ -164,25 +421,77 @@ def get_role(id):
 
 @app.route("/generate-roadmap", methods=["POST"])
 def generate_roadmap():
-    data = request.get_json()
-    role_id = data["role_id"]
+    data = request.get_json(silent=True) or {}
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"success": False}), 401
 
-    role = find_or_404(roles, {"_id": role_id})
-    prompt = build_roadmap_prompt(role["title"], data["mode"], data["topics"])
-
-    try:
-        roadmap_data = generate_output(
-            generation_graph,
-            prompt,
-            RoadmapOutput,
-        )
-    except Exception as error:
+    if generation_graph is None:
         return jsonify({
             "success": False,
-            "message": str(error),
+            "message": "AI roadmap generation is unavailable. Configure FLASK_API_KEY and restart the API.",
+        }), 503
+
+    role_id = data.get("role_id")
+    mode = data.get("mode")
+    topics = data.get("topics")
+    experience_level = data.get("experience_level", "beginner")
+    target_company = data.get("target_company", "")
+    weekly_hours = data.get("weekly_hours", 5)
+    target_date = data.get("target_date", "")
+    if (
+        type(role_id) is not int
+        or not isinstance(mode, str)
+        or mode not in {"beginner", "focus", "ready"}
+    ):
+        return jsonify({"success": False, "message": "Invalid roadmap request"}), 400
+    if not isinstance(topics, dict) or not topics:
+        return jsonify({"success": False, "message": "Select at least one topic"}), 400
+    if (
+        not isinstance(experience_level, str)
+        or experience_level not in {"beginner", "intermediate", "advanced"}
+    ):
+        return jsonify({"success": False, "message": "Invalid experience level"}), 400
+    if not isinstance(target_company, str) or len(target_company) > 100:
+        return jsonify({"success": False, "message": "Target company must be 100 characters or fewer"}), 400
+    if type(weekly_hours) is not int or not 1 <= weekly_hours <= 40:
+        return jsonify({"success": False, "message": "Weekly study time must be between 1 and 40 hours"}), 400
+    if not isinstance(target_date, str):
+        return jsonify({"success": False, "message": "Invalid target date"}), 400
+    if target_date:
+        try:
+            date.fromisoformat(target_date)
+        except ValueError:
+            return jsonify({"success": False, "message": "Target date must be a valid date"}), 400
+
+    role = find_or_404(roles, {"_id": role_id})
+    preferences = {
+        "experience_level": experience_level,
+        "weekly_hours": weekly_hours,
+        "target_company": target_company.strip(),
+        "target_date": target_date,
+    }
+    users.update_one(
+        {"_id": user_id},
+        {"$set": {"preparation_preferences": preferences}},
+    )
+    prompt = build_roadmap_prompt(
+        role["title"],
+        mode,
+        topics,
+        experience_level,
+        preferences["target_company"],
+        weekly_hours,
+        target_date,
+    )
+
+    try:
+        roadmap_data = _generate_output(prompt, RoadmapOutput)
+    except Exception:
+        app.logger.exception("Roadmap generation failed")
+        return jsonify({
+            "success": False,
+            "message": "Could not generate your roadmap. Please try again.",
         }), 500
 
     roadmap = insert_document("roadmaps", {
@@ -190,6 +499,7 @@ def generate_roadmap():
         "role_id": role_id,
         "roadmap_json": roadmap_data,
         "current_step": 1,
+        **preferences,
         "created_at": datetime.now(IST),
     })
 
@@ -209,34 +519,51 @@ def generate_roadmap():
 
 @app.route("/roadmap/<int:id>")
 def get_roadmap(id):
-    roadmap = find_or_404(roadmaps, {"_id": id})
-    if roadmap["user_id"] != session.get("user_id"):
-        return jsonify({"success": False}), 401
+    roadmap = _owned_roadmap(id)
 
     return jsonify({
         "id": roadmap["_id"],
         "roadmap": roadmap["roadmap_json"],
         "current_step": roadmap.get("current_step", 1),
+        "target_company": roadmap.get("target_company", ""),
+        "experience_level": roadmap.get("experience_level", "beginner"),
+        "weekly_hours": roadmap.get("weekly_hours", 5),
+        "target_date": roadmap.get("target_date", ""),
     })
 
 
 @app.route("/generate-interview", methods=["POST"])
 def generate_interview():
-    data = request.get_json()
-    print(data)
-    roadmap_id = int(data["roadmap_id"])
-    step_number = data["step_number"]
+    data = request.get_json(silent=True) or {}
     user_id = session.get("user_id")
-    roadmap = find_or_404(roadmaps, {"_id": roadmap_id})
+    if not user_id:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+    if generation_graph is None:
+        return jsonify({
+            "success": False,
+            "message": "AI interview generation is unavailable. Configure FLASK_API_KEY and restart the API.",
+        }), 503
+    roadmap_id = data.get("roadmap_id")
+    step_number = data.get("step_number")
+    if type(roadmap_id) is not int or type(step_number) is not int:
+        return jsonify({"success": False, "message": "Invalid interview request"}), 400
 
-    if roadmap["user_id"] != user_id:
-        return jsonify({"success": False}), 401
+    roadmap = _owned_roadmap(roadmap_id)
+    if step_number > roadmap.get("current_step", 1):
+        return jsonify({
+            "success": False,
+            "message": "Complete the earlier roadmap steps before starting this interview.",
+        }), 409
 
     active_interviews = interview_sessions.find({
         "roadmap_id": roadmap_id,
+        "step_number": step_number,
     })
     for existing in active_interviews:
-        if existing["current_question"] <= existing["total_questions"]:
+        if (
+            existing["completed_at"] is None
+            and existing["current_question"] <= existing["total_questions"]
+        ):
             return jsonify({
                 "success": True,
                 "session_id": existing["_id"],
@@ -266,11 +593,14 @@ def generate_interview():
         else "Not given any interview yet"
     )
     prompt = build_interview_prompt(step, past_feedback)
-    generated = generate_output(
-        generation_graph,
-        prompt,
-        InterviewQuestionsOutput,
-    )
+    try:
+        generated = _generate_output(prompt, InterviewQuestionsOutput)
+    except Exception:
+        app.logger.exception("Interview question generation failed")
+        return jsonify({
+            "success": False,
+            "message": "Could not generate interview questions. Please try again.",
+        }), 500
 
     interview = insert_document("interview_sessions", {
         "roadmap_id": roadmap_id,
@@ -318,12 +648,7 @@ def generate_interview():
 
 @app.route("/fetch_interview/<int:session_id>")
 def get_interview(session_id):
-    interview = interview_sessions.find_one({"_id": session_id})
-    if not interview:
-        return jsonify({
-            "success": False,
-            "message": "Interview not found",
-        }), 404
+    interview, _ = _owned_interview(session_id)
 
     questions = interview_questions.find(
         {"session_id": session_id}
@@ -348,7 +673,12 @@ def get_interview(session_id):
 
 @app.route("/fetch_interview/<int:session_id>/current")
 def current_question(session_id):
-    interview = find_or_404(interview_sessions, {"_id": session_id})
+    interview, _ = _owned_interview(session_id)
+    if interview["current_question"] > interview["total_questions"]:
+        return jsonify({
+            "success": False,
+            "message": "Interview is already complete",
+        }), 409
     question = find_or_404(interview_questions, {
         "session_id": session_id,
         "question_order": interview["current_question"],
@@ -370,36 +700,74 @@ def current_question(session_id):
 
 @app.route("/interview/<int:session_id>/answer", methods=["POST"])
 def submit_answer(session_id):
-    interview = find_or_404(interview_sessions, {"_id": session_id})
-    data = request.get_json()
+    interview, _ = _owned_interview(session_id)
+    if interview["current_question"] > interview["total_questions"]:
+        return jsonify({
+            "success": False,
+            "message": "Interview is already complete",
+        }), 409
+    data = request.get_json(silent=True) or {}
+    question_id = data.get("question_id")
+    transcript = data.get("transcript", "")
+    if type(question_id) is not int or not isinstance(transcript, str):
+        return jsonify({"success": False, "message": "Invalid answer"}), 400
     question = find_or_404(interview_questions, {
-        "_id": data["question_id"],
+        "_id": question_id,
         "session_id": session_id,
     })
+    if question["question_order"] != interview["current_question"]:
+        return jsonify({
+            "success": False,
+            "message": "This answer does not match the current question",
+        }), 409
 
-    interview_questions.update_one(
-        {"_id": question["_id"]},
+    answer_result = interview_questions.update_one(
+        {"_id": question["_id"], "answered": False},
         {"$set": {
-            "transcript": data.get("transcript"),
+            "transcript": transcript,
             "answered": True,
         }},
     )
+    if answer_result.modified_count != 1:
+        return jsonify({
+            "success": False,
+            "message": "This question has already been answered",
+        }), 409
 
     next_question_number = interview["current_question"] + 1
     update = {"current_question": next_question_number}
 
     if next_question_number > interview["total_questions"]:
         update["completed_at"] = datetime.now(IST)
-        interview_sessions.update_one(
-            {"_id": session_id},
+        session_result = interview_sessions.update_one(
+            {
+                "_id": session_id,
+                "current_question": interview["current_question"],
+                "completed_at": None,
+            },
             {"$set": update},
         )
+        if session_result.modified_count != 1:
+            return jsonify({
+                "success": False,
+                "message": "The interview has already advanced",
+            }), 409
         return jsonify({"finished": True})
 
-    interview_sessions.update_one(
-        {"_id": session_id},
+    session_result = interview_sessions.update_one(
+        {
+            "_id": session_id,
+            "current_question": interview["current_question"],
+            "completed_at": None,
+        },
         {"$set": update},
     )
+    if session_result.modified_count != 1:
+        return jsonify({
+            "success": False,
+            "message": "The interview has already advanced",
+        }), 409
+
     next_question = find_or_404(interview_questions, {
         "session_id": session_id,
         "question_order": next_question_number,
@@ -466,37 +834,38 @@ def _cached_feedback_response(
 
 @app.route("/interview/<int:session_id>/feedback", methods=["GET"])
 def interview_feedback(session_id):
-    user_id = session.get("user_id")
-    interview = find_or_404(interview_sessions, {"_id": session_id})
+    interview, roadmap = _owned_interview(session_id)
 
-    if interview["current_question"] < interview["total_questions"]:
+    if interview["current_question"] <= interview["total_questions"]:
         return jsonify({
             "success": False,
             "message": "interviewIncomplete",
-        })
+        }), 409
 
-    roadmap = find_or_404(roadmaps, {"_id": interview["roadmap_id"]})
     progress = roadmap_progress.find_one({
         "roadmap_id": roadmap["_id"],
         "step_number": interview["step_number"],
     })
 
-    if roadmap["user_id"] != user_id:
+    if generation_graph is None and not interview.get("feedback_generated"):
         return jsonify({
             "success": False,
-            "message": "Unauthorized",
-        }), 401
+            "message": "AI feedback is unavailable. Configure FLASK_API_KEY and restart the API.",
+        }), 503
 
     questions = _feedback_questions(session_id)
     if interview.get("feedback_generated"):
         return jsonify(_cached_feedback_response(interview, questions))
 
     prompt = build_feedback_prompt(questions)
-    feedback = generate_output(
-        generation_graph,
-        prompt,
-        InterviewFeedbackOutput,
-    )
+    try:
+        feedback = _generate_output(prompt, InterviewFeedbackOutput)
+    except Exception:
+        app.logger.exception("Interview feedback generation failed")
+        return jsonify({
+            "success": False,
+            "message": "Could not generate interview feedback. Please try again.",
+        }), 500
 
     for result in feedback["questions"]:
         interview_questions.update_one(
@@ -513,10 +882,24 @@ def interview_feedback(session_id):
         )
 
     overall = feedback["overall"]
+    roadmap_step = next(
+        (
+            step
+            for step in roadmap["roadmap_json"]["roadmap"]
+            if step["step_number"] == interview["step_number"]
+        ),
+        None,
+    )
+    if roadmap_step is None:
+        return jsonify({
+            "success": False,
+            "message": "The roadmap step for this interview no longer exists",
+        }), 409
+    overall["passed"] = overall["overall_score"] >= roadmap_step["passing_score"]
     if overall["passed"]:
         roadmaps.update_one(
             {"_id": roadmap["_id"]},
-            {"$inc": {"current_step": 1}},
+            {"$max": {"current_step": interview["step_number"] + 1}},
         )
 
     if progress:
@@ -538,6 +921,25 @@ def interview_feedback(session_id):
             "weaknesses": overall["weaknesses"],
             "recommendations": overall["recommendations"],
             "feedback_generated": True,
+            "completed_at": completed_at,
+        }},
+    )
+    role = roles.find_one({"_id": roadmap["role_id"]})
+    _ensure_preparation_tasks(
+        roadmap,
+        role.get("title", "Interview preparation") if role else "Interview preparation",
+        completed_at.date(),
+    )
+    preparation_tasks.update_one(
+        {
+            "user_id": roadmap["user_id"],
+            "roadmap_id": roadmap["_id"],
+            "step_number": interview["step_number"],
+            "task_type": "mock_interview",
+            "status": "pending",
+        },
+        {"$set": {
+            "status": "completed",
             "completed_at": completed_at,
         }},
     )
@@ -565,13 +967,24 @@ def interview_feedback(session_id):
 @app.route("/past-interviews", methods=["POST"])
 def past_interviews():
     user_id = session.get("user_id")
-    data = request.get_json()
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+    data = request.get_json(silent=True) or {}
 
-    match = {"roadmap.user_id": user_id}
-    if data.get("roadmap_id") != -1:
-        match["roadmap._id"] = data.get("roadmap_id")
-    if data.get("roadmap_step_id") != -1:
-        match["step_number"] = data.get("roadmap_step_id")
+    match = {
+        "roadmap.user_id": user_id,
+        "feedback_generated": True,
+    }
+    roadmap_id = data.get("roadmap_id", -1)
+    roadmap_step_id = data.get("roadmap_step_id", -1)
+    if roadmap_id != -1:
+        if type(roadmap_id) is not int:
+            return jsonify({"success": False, "message": "Invalid roadmap filter"}), 400
+        match["roadmap._id"] = roadmap_id
+    if roadmap_step_id != -1:
+        if type(roadmap_step_id) is not int:
+            return jsonify({"success": False, "message": "Invalid step filter"}), 400
+        match["step_number"] = roadmap_step_id
 
     results = mongo_db.interview_sessions.aggregate([
         {
@@ -629,8 +1042,5 @@ def past_interviews():
     })
 
 
-CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
-
-
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", debug=False)

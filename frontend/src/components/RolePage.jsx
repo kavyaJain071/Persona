@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import useUser from "../context/UserContext";
 import LoadingScreen from "./LoadingScreen";
 import {
   ChevronLeft,
@@ -12,46 +11,54 @@ import {
   ArrowRight,
   Sparkles,
 } from "lucide-react";
+import { apiFetch } from "../api";
 
 function RolePage() {
   const navigate = useNavigate();
   const { id } = useParams();
 
   const [loading, setLoading] = useState(false);
-  const [role, setRole] = useState(null);
+  const [roleState, setRoleState] = useState({ id: null, role: null, error: "" });
+  const role = roleState.id === id ? roleState.role : null;
+  const roleError = roleState.id === id ? roleState.error : "";
   const [mode, setMode] = useState("beginner");
   const [selectedTopics, setSelectedTopics] = useState([]);
   const [topicLanguages, setTopicLanguages] = useState({});
-  const [readyLevel, setReadyLevel] = useState("intermediate");
+  const [experienceLevel, setExperienceLevel] = useState("beginner");
+  const [targetCompany, setTargetCompany] = useState("");
+  const [weeklyHours, setWeeklyHours] = useState(5);
+  const [targetDate, setTargetDate] = useState("");
+  const [error, setError] = useState("");
 
   const [beginnerTopics, setBeginnerTopics] = useState([]);
   const [individualTopics, setIndividualTopics] = useState([]);
 
   const handleContinue = async () => {
-    setLoading(true);
-
     let payloadTopics = {};
 
     if (mode === "beginner") {
-      topicLanguages.forEach((item) => {
-        payloadTopics[item.topic] = item.language;
+      beginnerTopics.forEach(({ topic }) => {
+        payloadTopics[topic] = topicLanguages[topic] || null;
       });
     } else if (mode === "focus") {
       selectedTopics.forEach((topic) => {
-        if (topicLanguages[topic]) {
-          payloadTopics[topic] = topicLanguages[topic];
-        }
+        payloadTopics[topic] = topicLanguages[topic] || null;
       });
     } else if (mode === "ready") {
       [...beginnerTopics, ...individualTopics].forEach(({ topic }) => {
-        payloadTopics[topic] = null;
+        payloadTopics[topic] = topicLanguages[topic] || null;
       });
     }
+    if (Object.keys(payloadTopics).length === 0) {
+      setError("Choose at least one topic before generating your roadmap.");
+      return;
+    }
 
+    setLoading(true);
     try {
-      const res = await fetch("http://localhost:5000/generate-roadmap", {
+      setError("");
+      const res = await apiFetch("/generate-roadmap", {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -59,28 +66,40 @@ function RolePage() {
           role_id: role.id,
           mode,
           topics: payloadTopics,
+          experience_level: experienceLevel,
+          target_company: targetCompany.trim(),
+          weekly_hours: Number(weeklyHours),
+          target_date: targetDate,
         }),
       });
 
       const data = await res.json();
 
-      if (data.success) {
+      if (res.ok && data.success) {
         navigate(`/roadmap/${data.roadmap_id}`);
+      } else {
+        setError(data.message || "Could not generate your roadmap. Please try again.");
       }
     } catch (err) {
       console.error("Failed to generate roadmap", err);
+      setError("Could not connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    let active = true;
     const fetchRole = async () => {
       try {
-        const res = await fetch(`http://localhost:5000/role/${id}`);
+        const res = await apiFetch(`/role/${id}`);
+        if (!res.ok) {
+          throw new Error("This interview role could not be found.");
+        }
         const data = await res.json();
 
-        setRole(data);
+        if (!active) return;
+        setRoleState({ id, role: data, error: "" });
         let tmp1 = (data.beginner_topics || "")
           .split("|")
           .filter(Boolean)
@@ -113,17 +132,38 @@ function RolePage() {
         setIndividualTopics(tmp2);
 
         setTopicLanguages(
-          tmp1.map(({ topic, languages }) => ({
-            topic,
-            language: languages.length > 0 ? languages[0] : null,
-          }))
+          Object.fromEntries(
+            tmp1.map(({ topic, languages }) => [topic, languages[0] || ""])
+          )
         );
       } catch (err) {
         console.error(err);
+        if (active) {
+          setRoleState({
+            id,
+            role: null,
+            error: err.message || "Could not load this interview role.",
+          });
+        }
       }
     };
 
     fetchRole();
+    apiFetch("/me")
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        const preferences = data?.preparation_preferences;
+        if (!preferences) return;
+        setExperienceLevel(preferences.experience_level || "beginner");
+        setTargetCompany(preferences.target_company || "");
+        setWeeklyHours(preferences.weekly_hours || 5);
+        setTargetDate(preferences.target_date || "");
+      })
+      .catch((err) => console.error("Could not load preparation preferences", err));
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const toggleTopic = (topic) => {
@@ -151,6 +191,21 @@ function RolePage() {
   };
 
   if (!role) {
+    if (roleError) {
+      return (
+        <div className="min-h-screen pt-28 px-4">
+          <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{roleError}</p>
+            <button
+              onClick={() => navigate("/")}
+              className="mt-5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Return to dashboard
+            </button>
+          </div>
+        </div>
+      );
+    }
     return <LoadingScreen title="Loading Role Track..." />;
   }
 
@@ -168,13 +223,13 @@ function RolePage() {
     {
       id: "focus",
       title: "Focus on Specific Areas",
-      desc: "Target individual concepts, programming languages, or custom topics.",
+      desc: "Target specific concepts or programming languages that need more practice.",
       icon: Target,
     },
     {
       id: "ready",
       title: "Interview Ready Mode",
-      desc: "Simulate full multi-topic mock interviews at intermediate or advanced level.",
+      desc: "Practice across the full role curriculum at your chosen experience level.",
       icon: Zap,
     },
   ];
@@ -230,14 +285,15 @@ function RolePage() {
                   onClick={() => {
                     setMode(m.id);
                     if (m.id === "beginner") {
-                      setTopicLanguages(
-                        beginnerTopics.map(({ topic, languages }) => ({
-                          topic,
-                          language: languages.length > 0 ? languages[0] : null,
-                        }))
-                      );
-                    } else if (m.id === "focus") {
-                      setTopicLanguages({});
+                      setTopicLanguages((previous) => ({
+                        ...previous,
+                        ...Object.fromEntries(
+                          beginnerTopics.map(({ topic, languages }) => [
+                            topic,
+                            previous[topic] || languages[0] || "",
+                          ])
+                        ),
+                      }));
                     }
                   }}
                   className={`cursor-pointer rounded-2xl p-5 border transition-all duration-200 flex flex-col justify-between ${
@@ -314,13 +370,12 @@ function RolePage() {
                         <Code2 size={14} className="text-slate-400" />
                         <select
                           className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                          defaultValue={languages[0]}
+                          value={topicLanguages[topic] || languages[0]}
                           onChange={(e) =>
-                            setTopicLanguages((prev) =>
-                              prev.map((t) =>
-                                t.topic === topic ? { topic, language: e.target.value } : t
-                              )
-                            )
+                            setTopicLanguages((prev) => ({
+                              ...prev,
+                              [topic]: e.target.value,
+                            }))
                           }
                         >
                           {languages.map((lang) => (
@@ -413,14 +468,15 @@ function RolePage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {[
-                  { id: "intermediate", label: "Intermediate", desc: "Core algorithms, component design, best practices" },
-                  { id: "advanced", label: "Advanced", desc: "High-scale systems, deep architecture trade-offs, edge cases" },
+                  { id: "beginner", label: "Beginner", desc: "Build core concepts and confidence from the ground up" },
+                  { id: "intermediate", label: "Intermediate", desc: "Practice applied problem solving and common trade-offs" },
+                  { id: "advanced", label: "Advanced", desc: "Explore deep architecture, complexity, and edge cases" },
                 ].map((lvl) => (
                   <label
                     key={lvl.id}
-                    onClick={() => setReadyLevel(lvl.id)}
+                    onClick={() => setExperienceLevel(lvl.id)}
                     className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
-                      readyLevel === lvl.id
+                      experienceLevel === lvl.id
                         ? "border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 ring-2 ring-indigo-500/20"
                         : "border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/40"
                     }`}
@@ -428,8 +484,8 @@ function RolePage() {
                     <input
                       type="radio"
                       name="readiness"
-                      checked={readyLevel === lvl.id}
-                      onChange={() => setReadyLevel(lvl.id)}
+                      checked={experienceLevel === lvl.id}
+                      onChange={() => setExperienceLevel(lvl.id)}
                       className="mt-1 text-indigo-600 focus:ring-indigo-500"
                     />
                     <div>
@@ -446,6 +502,68 @@ function RolePage() {
             </div>
           )}
         </div>
+
+        <section className="bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+              Make this plan yours
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              Set your experience and schedule. Company research and behavioral practice will be included where relevant.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Experience level</span>
+              <select
+                value={experienceLevel}
+                onChange={(event) => setExperienceLevel(event.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              >
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+              </select>
+            </label>
+            <label className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Hours available per week</span>
+              <input
+                type="number"
+                min="1"
+                max="40"
+                value={weeklyHours}
+                onChange={(event) => setWeeklyHours(event.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </label>
+            <label className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Target company (optional)</span>
+              <input
+                type="text"
+                maxLength="100"
+                value={targetCompany}
+                onChange={(event) => setTargetCompany(event.target.value)}
+                placeholder="e.g. Acme"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </label>
+            <label className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Target interview date (optional)</span>
+              <input
+                type="date"
+                value={targetDate}
+                onChange={(event) => setTargetDate(event.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </label>
+          </div>
+        </section>
+
+        {error && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+            {error}
+          </p>
+        )}
 
         {/* Bottom CTA */}
         <div className="flex items-center justify-between pt-2">

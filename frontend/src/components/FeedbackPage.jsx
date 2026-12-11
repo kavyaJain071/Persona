@@ -18,6 +18,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import LoadingScreen from "./LoadingScreen";
+import { apiFetch } from "../api";
 
 function ProgressBar({ score }) {
   const normalized = Math.max(0, Math.min(100, score || 0));
@@ -61,15 +62,15 @@ export default function FeedbackPage() {
 
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
+  const [error, setError] = useState("");
   const [openQuestion, setOpenQuestion] = useState(0);
 
   const handleStartInterview = async () => {
     setLoading(true);
 
     try {
-      const res = await fetch("http://localhost:5000/generate-interview", {
+      const res = await apiFetch("/generate-interview", {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -81,11 +82,13 @@ export default function FeedbackPage() {
 
       const data = await res.json();
 
-      if (data.success) {
+      if (res.ok && data.success) {
         navigate(`/interview/${data.session_id}`);
+      } else {
+        setError(data.message || "Could not start another interview.");
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setError("Could not connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -93,33 +96,58 @@ export default function FeedbackPage() {
 
   useEffect(() => {
     async function fetchFeedback() {
+      setLoading(true);
+      setError("");
       try {
-        const res = await fetch(`http://localhost:5000/interview/${sessionId}/feedback`, {
-          credentials: "include",
-        });
+        const res = await apiFetch(`/interview/${sessionId}/feedback`);
 
         const data = await res.json();
 
-        if (data.success) {
+        if (res.ok && data.success) {
           setFeedback(data);
         } else {
-          navigate("/");
+          setError(data.message || "Could not load interview feedback.");
         }
-      } catch (err) {
-        navigate("/");
+      } catch {
+        setError("Could not connect to the server. Please try again.");
       } finally {
         setLoading(false);
       }
     }
 
     fetchFeedback();
-  }, [sessionId, navigate]);
+  }, [sessionId]);
 
-  if (loading || !feedback) {
+  if (loading) {
     return <LoadingScreen title="Compiling your interview analysis..." />;
   }
+  if (!feedback) {
+    return (
+      <div className="min-h-screen pt-28 px-4">
+        <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Feedback is unavailable</h1>
+          <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-400">
+            {error || "Could not load interview feedback."}
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <button
+              onClick={() => navigate("/past-interviews")}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-300"
+            >
+              Interview history
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  const overall = feedback.overall_score || 0;
   const passed = feedback.passed;
 
   return (
@@ -161,7 +189,7 @@ export default function FeedbackPage() {
                 Interview Feedback
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Detailed evaluation of speech clarity, technical depth, and solution approach.
+                Detailed feedback on technical depth, solution approach, communication, and transcript-based delivery.
               </p>
             </div>
 
@@ -212,7 +240,7 @@ export default function FeedbackPage() {
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-5 space-y-1">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                <Mic size={12} /> Voice Delivery
+                <Mic size={12} />                 Verbal Delivery
               </span>
               <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
                 {feedback.speech_score}
@@ -334,7 +362,7 @@ export default function FeedbackPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                           <ScoreRow title="Technical Depth" score={q.technical_score} icon={Cpu} />
                           <ScoreRow title="Communication" score={q.communication_score} icon={MessageSquare} />
-                          <ScoreRow title="Delivery / Voice" score={q.speech_score} icon={Mic} />
+                          <ScoreRow title="Verbal Delivery" score={q.speech_score} icon={Mic} />
                         </div>
                       </div>
 

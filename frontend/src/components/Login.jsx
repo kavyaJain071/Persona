@@ -3,10 +3,11 @@ import useUser from "../context/UserContext";
 import useTheme from "../context/ThemeContext";
 import { useState } from "react";
 import { Sparkles, Sun, Moon, ArrowRight, Mic, CheckCircle2, ShieldCheck } from "lucide-react";
+import { apiFetch } from "../api";
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { userName, setUserName } = useUser();
+  const { setUserName } = useUser();
   const { theme, toggleTheme } = useTheme();
 
   const [userNameTmp, setUserNameTmp] = useState("");
@@ -20,8 +21,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const res = await fetch("http://localhost:5000/login", {
-        credentials: "include",
+      const res = await apiFetch("/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -41,7 +41,7 @@ export default function LoginPage() {
 
       setUserName(data.username);
       navigate("/");
-    } catch (err) {
+    } catch {
       setError("Failed to connect to server");
     } finally {
       setLoading(false);
@@ -165,12 +165,13 @@ export default function LoginPage() {
 
           <div className="text-center pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
             Don't have an account yet?{" "}
-            <span
+            <button
+              type="button"
               onClick={() => navigate("/register")}
-              className="font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer hover:underline"
+              className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               Create Account
-            </span>
+            </button>
           </div>
         </div>
       </div>

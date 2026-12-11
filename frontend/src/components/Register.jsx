@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import useTheme from "../context/ThemeContext";
 import { Sparkles, Sun, Moon, ArrowRight, Mic, CheckCircle2, ShieldCheck } from "lucide-react";
+import { apiFetch } from "../api";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const res = await fetch("http://localhost:5000/register", {
+      const res = await apiFetch("/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -37,7 +38,7 @@ export default function Register() {
       }
 
       navigate("/login");
-    } catch (err) {
+    } catch {
       setError("Failed to connect to server");
     } finally {
       setLoading(false);
@@ -138,6 +139,7 @@ export default function Register() {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
                 required
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
               />
@@ -161,12 +163,13 @@ export default function Register() {
 
           <div className="text-center pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
             Already have an account?{" "}
-            <span
+            <button
+              type="button"
               onClick={() => navigate("/login")}
-              className="font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer hover:underline"
+              className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               Sign In
-            </span>
+            </button>
           </div>
         </div>
       </div>

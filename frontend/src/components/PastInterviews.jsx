@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import LoadingScreen from "./LoadingScreen";
+import { apiFetch } from "../api";
 
 export default function PastInterviews() {
   const navigate = useNavigate();
@@ -30,9 +31,8 @@ export default function PastInterviews() {
   useEffect(() => {
     async function fetchInterviews() {
       try {
-        const res = await fetch("http://localhost:5000/past-interviews", {
+        const res = await apiFetch("/past-interviews", {
           method: "POST",
-          credentials: "include",
           headers: {
             "Content-Type": "application/json",
           },
@@ -225,7 +225,7 @@ export default function PastInterviews() {
 
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
                     <span className="text-[11px] font-semibold uppercase text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                      <Mic size={11} /> Speech
+                      <Mic size={11} /> Verbal
                     </span>
                     <p className="text-lg font-bold text-slate-800 dark:text-slate-200">
                       {interview.speech_score}/100

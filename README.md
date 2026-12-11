@@ -1,42 +1,78 @@
 # Persona
 
-## Project layout
+Persona helps students prepare for technical interviews with personalized study
+roadmaps, timed mock interviews, and question-by-question feedback.
 
-- `frontend/` contains the React/Vite application.
-- `backend/` contains the Flask API, LangGraph workflow, Pydantic output schemas, and MongoDB access.
-- `instance/interview.db` is the legacy SQLite database used by the one-time migration.
+## Run with Docker Compose
 
-## Backend setup
+Requirements: Docker Desktop with Compose enabled.
 
-1. Install Python dependencies from the repository root:
-
-   ```powershell
-   .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-   ```
-
-2. Set `FLASK_API_KEY` and `SECRET_KEY` in the root `.env` file. The MongoDB defaults are `mongodb://127.0.0.1:27017` and database `persona`; set `MONGODB_URI` and optionally `MONGODB_DATABASE` to use another deployment.
-3. Start MongoDB, then migrate existing records:
+1. Copy `.env.example` to `.env`.
+2. Set `SECRET_KEY` in `.env` to a long random value. Add a Google AI API key to
+   `FLASK_API_KEY` to enable AI roadmap, question, and feedback generation.
+3. Start the stack:
 
    ```powershell
-   .venv\Scripts\python.exe -m backend.migrate_sqlite_to_mongo
+   docker compose up --build
    ```
 
-   The migration is safe to rerun: it inserts missing records and does not overwrite existing MongoDB documents. The SQLite database remains unchanged.
+4. Open <http://localhost:8080>, create an account, and choose a role.
 
-4. Start the API:
+MongoDB data is stored in the `persona-mongo` Docker volume. Without
+`FLASK_API_KEY`, account, role browsing, and saved data still work, but AI
+generation endpoints return a clear service-unavailable message. Set
+`SESSION_COOKIE_SECURE=true` when serving the site over HTTPS. Change `PORT` in
+`.env` to expose the frontend on a different local port.
 
-   ```powershell
-   .venv\Scripts\python.exe -m backend.app
-   ```
+Stop the containers with `docker compose down`; add `-v` only if you explicitly
+want to delete the saved MongoDB data.
 
-   To add the default role to an empty database, run `.venv\Scripts\python.exe -m backend.seed`.
+## Local development
 
-LLM roadmap, question, and feedback responses are requested against Pydantic schemas and validated before being saved.
+Start MongoDB and configure `SECRET_KEY`, `FLASK_API_KEY`, and
+`MONGODB_URI` in a root `.env` file. Then start the API and frontend in separate
+terminals:
 
-## Frontend setup
+```powershell
+.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.venv\Scripts\python.exe -m backend.app
+```
 
 ```powershell
 cd frontend
 npm ci
 npm run dev
+```
+
+The Vite development server proxies `/api` requests to `http://localhost:5000`.
+Run backend schema tests from the repository root:
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s backend\tests
+```
+
+## Interview preparation features
+
+- Role- and topic-specific roadmaps, adapted to experience level and available
+  weekly study time.
+- Optional target-company and interview-date context, persisted as personal
+  preparation preferences.
+- Behavioral STAR-story, company research, and repeated-practice checkpoints
+  in generated roadmaps.
+- Timed voice or typed mock interviews with a code editor, saved answers,
+  feedback, and interview history.
+- A daily preparation plan derived from each roadmap, with study checklists,
+  completed-task tracking, visible carry-forward for overdue tasks, and manual
+  rescheduling.
+- Roadmap progress and average completed-interview scores on the dashboard.
+
+## Legacy SQLite migration
+
+`backend/migrate_sqlite_to_mongo.py` imports the legacy SQLite database into
+MongoDB without overwriting existing documents. The local `instance/` database
+is intentionally excluded from Docker build contexts; run the migration from a
+local Python environment where that file and the target MongoDB are available:
+
+```powershell
+.venv\Scripts\python.exe -m backend.migrate_sqlite_to_mongo
 ```
