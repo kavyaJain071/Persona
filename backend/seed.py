@@ -1,4 +1,11 @@
-from .database import bank_questions, initialize_database, insert_document, roles
+from .coding_problems import PROBLEMS, build_tests
+from .database import (
+    bank_questions,
+    coding_problems,
+    initialize_database,
+    insert_document,
+    roles,
+)
 from .question_bank import QUESTIONS
 
 
@@ -144,6 +151,19 @@ def seed_content() -> None:
             {"$setOnInsert": {**document, "position": position}},
             upsert=True,
         )
+    for position, problem in enumerate(PROBLEMS):
+        if coding_problems.find_one({"_id": problem["id"]}):
+            continue
+        document = {
+            key: value for key, value in problem.items()
+            if key not in ("id", "solve", "hidden_inputs")
+        }
+        coding_problems.insert_one({
+            "_id": problem["id"],
+            **document,
+            "tests": build_tests(problem),
+            "position": position,
+        })
 
 
 if __name__ == "__main__":

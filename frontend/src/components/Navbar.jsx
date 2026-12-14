@@ -10,6 +10,7 @@ import {
   Target,
   Briefcase,
   Settings2,
+  Terminal,
   FileText,
   Library,
   TrendingUp,
@@ -63,6 +64,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
   };
 
   const practiceLinks = [
+    { label: "Coding", path: "/coding", icon: Terminal },
     { label: "Question Bank", path: "/questions", icon: Library },
     { label: "Resume Mock", path: "/mock", icon: FileText },
     { label: "Weak Spots", path: "/review", icon: Target },

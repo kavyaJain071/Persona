@@ -1,8 +1,14 @@
 """Content management for admins. Nothing here reads students' private data."""
 from flask import Blueprint, abort, jsonify
 
-from ..content import HR_ROLE, decode_topics, validate_bank_question, validate_role
-from ..database import bank_questions, insert_document, next_id, roles
+from ..content import (
+    HR_ROLE,
+    decode_topics,
+    validate_bank_question,
+    validate_problem,
+    validate_role,
+)
+from ..database import bank_questions, coding_problems, insert_document, next_id, roles
 from .common import json_body, require_admin
 
 blueprint = Blueprint("admin", __name__)
@@ -69,6 +75,7 @@ RESOURCES = {
         bank_questions, validate_bank_question, check=_check_bank_question,
         options=lambda: {"role": [HR_ROLE, *_role_titles()]},
     ),
+    "problems": Resource(coding_problems, validate_problem),
 }
 
 

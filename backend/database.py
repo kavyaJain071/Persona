@@ -38,6 +38,9 @@ activity_days = mongo_db["activity_days"]
 applications = mongo_db["applications"]
 bank_questions = mongo_db["bank_questions"]
 login_attempts = mongo_db["login_attempts"]
+coding_problems = mongo_db["coding_problems"]
+coding_submissions = mongo_db["coding_submissions"]
+code_runs = mongo_db["code_runs"]
 
 
 def initialize_database() -> None:
@@ -46,6 +49,9 @@ def initialize_database() -> None:
     star_stories.create_index([("user_id", ASCENDING)])
     applications.create_index([("user_id", ASCENDING)])
     login_attempts.create_index([("key", ASCENDING)])
+    coding_submissions.create_index([("user_id", ASCENDING), ("problem_id", ASCENDING)])
+    code_runs.create_index([("user_id", ASCENDING)])
+    code_runs.create_index([("at", ASCENDING)], expireAfterSeconds=120)
     login_attempts.create_index([("at", ASCENDING)], expireAfterSeconds=15 * 60)
     question_progress.create_index(
         [("user_id", ASCENDING), ("question_id", ASCENDING)],

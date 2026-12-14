@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify
 
 from ..database import (
     activity_days,
+    coding_submissions,
     interview_questions,
     interview_sessions,
     roadmaps,
@@ -42,4 +43,7 @@ def progress():
     return jsonify({
         **summarize(scored, questions),
         "streak": streaks(days, datetime.now(IST).date()),
+        "problems_solved": len(coding_submissions.distinct(
+            "problem_id", {"user_id": user_id, "verdict": "accepted"}
+        )),
     })

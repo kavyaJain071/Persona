@@ -132,3 +132,40 @@ def validate_bank_question(data: dict) -> dict:
     if not values["key_points"]:
         raise Invalid("Add at least one key point")
     return values
+
+
+DIFFICULTIES = ("easy", "medium", "hard")
+
+
+def _cases(data: dict, field: str, minimum: int, maximum: int) -> list[dict]:
+    value = data.get(field, [])
+    label = field.capitalize()
+    if not isinstance(value, list) or not minimum <= len(value) <= maximum:
+        raise Invalid(f"{label}: add between {minimum} and {maximum} cases")
+    cases = []
+    for case in value:
+        given = case.get("input") if isinstance(case, dict) else None
+        expected = case.get("output") if isinstance(case, dict) else None
+        if not isinstance(given, str) or not isinstance(expected, str):
+            raise Invalid(f"{label}: every case needs an input and an output")
+        if len(given) > 200_000 or len(expected) > 60_000:
+            raise Invalid(f"{label}: a case is too large")
+        cases.append({"input": given, "output": expected})
+    return cases
+
+
+@validator
+def validate_problem(data: dict) -> dict:
+    values = {
+        "title": text(data, "title", 100),
+        "difficulty": choice(data, "difficulty", DIFFICULTIES),
+        "topics": text_list(data, "topics", 8, 40),
+        "statement": text(data, "statement", 5000),
+        "input_format": text(data, "input_format", 1000),
+        "output_format": text(data, "output_format", 1000),
+        "samples": _cases(data, "samples", 1, 5),
+        "tests": _cases(data, "tests", 1, 40),
+    }
+    if not values["topics"]:
+        raise Invalid("Add at least one topic")
+    return values

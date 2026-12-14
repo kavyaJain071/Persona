@@ -181,3 +181,11 @@ class TopicPracticeOutput(BaseModel):
         if len(value) != 5:
             raise ValueError("exactly 5 topic practice cards are required")
         return value
+
+
+class CodeReviewOutput(BaseModel):
+    time_complexity: str
+    space_complexity: str
+    strengths: list[str]
+    improvements: list[str]
+    summary: str

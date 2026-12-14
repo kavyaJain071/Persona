@@ -67,10 +67,11 @@ export default function Progress() {
           <p className="text-sm text-slate-500">Loading...</p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ["Current streak", days(data.streak.current), data.streak.practised_today ? "Practised today" : "Practise today to keep it going"],
                 ["Longest streak", days(data.streak.longest), "Consecutive days with practice"],
+                ["Coding", `${data.problems_solved} solved`, "Problems that passed every test"],
                 ["Average score", data.average_score == null ? "No score yet" : `${data.average_score}/100`, `${data.interview_count} scored interview${data.interview_count === 1 ? "" : "s"}`],
               ].map(([label, value, note]) => (
                 <div key={label} className={cardClass}>

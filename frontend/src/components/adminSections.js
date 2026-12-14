@@ -28,7 +28,8 @@ function section({ fields, convert = {}, ...rest }) {
       ...Object.fromEntries(
         fields.map(({ key, initial = "" }) => {
           if (!item) return [key, initial];
-          return [key, convert[key] ? convert[key].toText(item[key]) : String(item[key] ?? "")];
+          if (convert[key]) return [key, convert[key].toText(item[key])];
+          return [key, Array.isArray(item[key]) ? item[key] : String(item[key] ?? "")];
         }),
       ),
     }),
@@ -74,5 +75,22 @@ export const ADMIN_SECTIONS = [
       { key: "key_points", label: "Key points (one per line)", type: "textarea" },
     ],
     convert: { key_points: lineList },
+  }),
+  section({
+    name: "problems",
+    label: "Coding problems",
+    title: (item) => item.title,
+    subtitle: (item) => `${item.difficulty} · ${item.topics.join(", ")}`,
+    fields: [
+      { key: "title", label: "Title" },
+      { key: "difficulty", label: "Difficulty", type: "select", options: ["easy", "medium", "hard"] },
+      { key: "topics", label: "Topics (one per line)", type: "textarea", rows: 3 },
+      { key: "statement", label: "Statement and constraints", type: "textarea", rows: 6 },
+      { key: "input_format", label: "Input format", type: "textarea", rows: 2 },
+      { key: "output_format", label: "Output format", type: "textarea", rows: 2 },
+      { key: "samples", label: "Samples students see", type: "cases", initial: [{ input: "", output: "" }] },
+      { key: "tests", label: "Hidden tests", type: "cases", initial: [{ input: "", output: "" }] },
+    ],
+    convert: { topics: lineList },
   }),
 ];

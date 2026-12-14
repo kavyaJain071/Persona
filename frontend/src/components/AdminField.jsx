@@ -13,6 +13,45 @@ export default function AdminField({ field, options, value, onChange }) {
     );
   }
 
+  if (type === "cases") {
+    const change = (index, key, next) =>
+      onChange(value.map((item, at) => (at === index ? { ...item, [key]: next } : item)));
+    return (
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold">{label}</legend>
+        {value.map((item, index) => (
+          <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            {["input", "output"].map((key) => (
+              <textarea
+                key={key}
+                rows={3}
+                value={item[key]}
+                aria-label={`${label} ${index + 1} ${key}`}
+                placeholder={key}
+                onChange={(event) => change(index, key, event.target.value)}
+                className={`${inputClass} font-mono text-xs`}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => onChange(value.filter((_, at) => at !== index))}
+              className="text-xs font-semibold text-rose-600"
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => onChange([...value, { input: "", output: "" }])}
+          className="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+        >
+          Add case
+        </button>
+      </fieldset>
+    );
+  }
+
   const shared = {
     value,
     required,

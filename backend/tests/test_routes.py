@@ -229,5 +229,46 @@ class LoginLockoutTests(RouteTestCase):
         self.assertEqual(codes, [401] * 5 + [429])
 
 
+def fake_runner(language, code, inputs, **options):
+    """"Code" here is just the text every run prints."""
+    return {"results": [
+        {"status": "ok", "stdout": code, "stderr": "", "seconds": 0.01} for _ in inputs
+    ]}
+
+
+class CodingRouteTests(RouteTestCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch("backend.runner_client.run", fake_runner)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_verdicts_solved_marks_and_privacy(self):
+        url = "/coding/problems/array-sum"
+        self.assertNotIn("tests", self.client.get(url).get_json())
+        wrong = self.client.post(f"{url}/submit", json={"language": "python", "code": "15"}).get_json()
+
+        self.assertEqual(wrong["submission"]["verdict"], "wrong_answer")
+        self.assertEqual(wrong["submission"]["passed"], 1)
+
+        database.coding_problems.update_one({"_id": "array-sum"}, {"$set": {
+            "samples": [{"input": "1", "output": "ok"}], "tests": [{"input": "2", "output": "ok"}],
+        }})
+        right = self.client.post(f"{url}/submit", json={"language": "cpp", "code": "ok"}).get_json()
+        self.assertEqual(right["submission"]["verdict"], "accepted")
+
+        other = self.sign_up("classmate")
+        self.assertEqual(other.get(url).get_json()["submissions"], [])
+        review = f"/coding/submissions/{right['submission']['id']}/review"
+        self.assertEqual(other.post(review).status_code, 404)
+        self.assertEqual(self.client.get("/progress").get_json()["problems_solved"], 1)
+
+    def test_runs_are_limited(self):
+        body = {"language": "python", "code": "1"}
+        codes = [self.client.post("/coding/problems/array-sum/run", json=body).status_code for _ in range(11)]
+
+        self.assertEqual(codes, [200] * 10 + [429])
+
+
 if __name__ == "__main__":
     unittest.main()
