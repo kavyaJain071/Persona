@@ -66,7 +66,10 @@ Run backend schema tests from the repository root:
   rescheduling.
 - AI-generated topic practice cards with reference answers and a spaced-review
   schedule based on how well the student recalled each answer.
-- Roadmap progress and average completed-interview scores on the dashboard.
+- Roadmap progress, average completed-interview scores and a countdown to the
+  target interview date on the dashboard.
+- Weak Spots: retry interview questions that scored below 60, without using AI.
+- Story Bank: write and keep STAR stories for HR and behavioral rounds.
 
 Generating a new topic practice set requires `FLASK_API_KEY`. Previously saved
 cards and their due reviews remain available without generating another set.

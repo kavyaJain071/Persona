@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, CheckCircle2, RotateCcw, Sparkles } from "lucide-react";
 import { apiFetch } from "../api";
+import { formatDate } from "../utils/dates";
 
 const ratingOptions = [
   { value: "again", label: "Again" },
@@ -228,7 +229,7 @@ export default function TopicPracticePage() {
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                   {practice.total_cards
-                    ? `Your next review is scheduled for ${nextReviewOn || "later"}.`
+                    ? `Your next review is scheduled for ${nextReviewOn ? formatDate(nextReviewOn) : "later"}.`
                     : "Open a topic from your roadmap to create a practice set."}
                 </p>
                 <button

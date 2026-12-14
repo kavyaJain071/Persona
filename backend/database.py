@@ -32,11 +32,13 @@ interview_sessions = mongo_db["interview_sessions"]
 interview_questions = mongo_db["interview_questions"]
 preparation_tasks = mongo_db["preparation_tasks"]
 topic_practice_cards = mongo_db["topic_practice_cards"]
+star_stories = mongo_db["star_stories"]
 
 
 def initialize_database() -> None:
     mongo_client.admin.command("ping")
     users.create_index([("username", ASCENDING)], unique=True)
+    star_stories.create_index([("user_id", ASCENDING)])
     roadmaps.create_index([("user_id", ASCENDING)])
     roadmap_progress.create_index(
         [("roadmap_id", ASCENDING), ("step_number", ASCENDING)],

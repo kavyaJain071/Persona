@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from backend.preparation import (
     build_preparation_task_specs,
     schedule_task_dates,
+    topic_index_from_task_key,
 )
 
 
@@ -69,6 +70,12 @@ class PreparationTaskTests(unittest.TestCase):
 
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_type"], "mock_interview")
+
+
+class TaskKeyTests(unittest.TestCase):
+    def test_topic_index_is_read_from_study_task_keys_only(self):
+        self.assertEqual(topic_index_from_task_key("step-2-topic-3"), 2)
+        self.assertIsNone(topic_index_from_task_key("step-2-mock-interview"))
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ export default function Register() {
         return;
       }
 
-      navigate("/login");
+      navigate("/login", { state: { registered: true } });
     } catch {
       setError("Failed to connect to server");
     } finally {

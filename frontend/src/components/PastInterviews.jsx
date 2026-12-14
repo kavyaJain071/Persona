@@ -26,6 +26,7 @@ export default function PastInterviews() {
 
   const [loading, setLoading] = useState(true);
   const [interviews, setInterviews] = useState([]);
+  const [error, setError] = useState("");
   const [filterMode, setFilterMode] = useState("all"); // "all" | "passed" | "failed"
 
   useEffect(() => {
@@ -44,11 +45,14 @@ export default function PastInterviews() {
 
         const data = await res.json();
 
-        if (res.ok && data.past_interviews) {
-          setInterviews(data.past_interviews);
+        if (!res.ok || !data.past_interviews) {
+          throw new Error(data.message || "Could not load your interview history.");
         }
+        setInterviews(data.past_interviews);
+        setError("");
       } catch (err) {
         console.error("Failed to load past interviews", err);
+        setError("Could not load your interview history. Refresh the page to try again.");
       } finally {
         setLoading(false);
       }
@@ -63,7 +67,7 @@ export default function PastInterviews() {
 
   const filtered = interviews.filter((item) => {
     if (filterMode === "passed") return item.passed;
-    if (filterMode === "failed") return !item.passed;
+    if (filterMode === "failed") return item.feedback_ready && !item.passed;
     return true;
   });
 
@@ -135,8 +139,26 @@ export default function PastInterviews() {
           </div>
         </div>
 
+        {roadmapId !== -1 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            <span>Showing one roadmap{stepNumber !== -1 ? `, step ${stepNumber}` : ""}.</span>
+            <button
+              type="button"
+              onClick={() => navigate("/past-interviews")}
+              className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              Show all interviews
+            </button>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+            {error}
+          </p>
+        )}
+
         {/* Empty State */}
-        {filtered.length === 0 ? (
+        {error ? null : filtered.length === 0 ? (
           <div className="bg-white dark:bg-slate-900/90 border border-dashed border-slate-300 dark:border-slate-800 rounded-3xl p-12 text-center max-w-lg mx-auto space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/60 dark:border-indigo-800/60 flex items-center justify-center mx-auto text-indigo-600 dark:text-indigo-400">
               <FolderClock size={24} />
@@ -162,6 +184,11 @@ export default function PastInterviews() {
             {filtered.map((interview) => (
               <div
                 key={interview.id}
+                role="link"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") navigate(`/feedback/${interview.id}`);
+                }}
                 onClick={() => navigate(`/feedback/${interview.id}`)}
                 className="group cursor-pointer bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-sm hover:shadow-xl hover:shadow-indigo-500/5 hover:-translate-y-1 hover:border-indigo-300 dark:hover:border-indigo-700 transition-all duration-300 space-y-5"
               >
@@ -183,7 +210,11 @@ export default function PastInterviews() {
                     </h2>
                   </div>
 
-                  {interview.passed ? (
+                  {!interview.feedback_ready ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 w-fit">
+                      <Sparkles size={14} /> Feedback pending
+                    </span>
+                  ) : interview.passed ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60 w-fit">
                       <CheckCircle2 size={14} /> Passed
                     </span>
@@ -195,7 +226,7 @@ export default function PastInterviews() {
                 </div>
 
                 {/* Score Pills */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                {interview.feedback_ready && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
                     <span className="text-[11px] font-semibold uppercase text-slate-400 dark:text-slate-500">
                       Overall
@@ -231,7 +262,7 @@ export default function PastInterviews() {
                       {interview.speech_score}/100
                     </p>
                   </div>
-                </div>
+                </div>}
 
                 {/* Footer with date and view report */}
                 <div className="pt-2 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500 border-t border-slate-100 dark:border-slate-800">
@@ -247,7 +278,7 @@ export default function PastInterviews() {
                   </span>
 
                   <span className="font-semibold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-1 transition-transform inline-flex items-center gap-1">
-                    <span>View AI Analysis</span>
+                    <span>{interview.feedback_ready ? "View AI Analysis" : "Get AI feedback"}</span>
                     <ChevronRight size={15} />
                   </span>
                 </div>

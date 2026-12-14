@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Persona is an interview/internship prep app for students: personalized study roadmaps, timed voice or typed mock interviews, AI feedback, a daily study plan and spaced-review practice cards. `README.md` has user-facing setup.
+
+## Commands
+
+Full stack (MongoDB, role seeder, Gunicorn API, Nginx frontend) on <http://localhost:8080>:
+
+```powershell
+docker compose up --build
+```
+
+Local development needs a running MongoDB and a root `.env` (copy `.env.example`; `SECRET_KEY` is mandatory, `FLASK_API_KEY` is only needed for AI generation). Run the backend from the repository root, as a module, because it uses relative imports:
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+```
+
+```powershell
+.venv\Scripts\python.exe -m backend.seed
+```
+
+```powershell
+.venv\Scripts\python.exe -m backend.app
+```
+
+In `frontend/`: `npm ci`, `npm run dev`, `npm run build`, `npm run lint`.
+
+Backend tests (`unittest`, pure-logic modules only, no MongoDB needed), all and a single one:
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s backend\tests
+```
+
+```powershell
+.venv\Scripts\python.exe -m unittest backend.tests.test_topic_practice.TopicPracticeScheduleTests.test_easy_rating_uses_longer_initial_interval
+```
+
+There are no frontend tests.
+
+Without a local Node or Python environment, run tests in the built API image, and lint and build through Docker:
+
+```powershell
+docker compose exec -T api python -m unittest discover -s backend/tests
+```
+
+`docker compose up --build` runs the frontend production build. For lint, copy `frontend/` into a `node:22-alpine` container and run `npm ci && npx eslint .`.
+
+## Architecture
+
+**Request path.** The SPA calls Flask only through `apiFetch` (`frontend/src/api.js`), which prefixes `/api`. Vite (dev) and Nginx (prod) strip that prefix, so Flask routes have no `/api`. Auth is a Flask session cookie; `ProtectedRoute` in `App.jsx` re-checks `/me` on every path change.
+
+**Backend layout.** All routes are in `backend/app.py`. Anything testable without a database belongs in a pure module (`preparation.py`, `topic_practice.py`, `stories.py`, `schemas.py`, `prompts.py`); importing `app.py` pings MongoDB at import time.
+
+**Persistence.** MongoDB with integer `_id`s from a `counters` collection (`insert_document`/`next_id` in `database.py`, where indexes are also defined). Roadmaps, interviews, tasks and cards are private: check ownership through `user_id`. Interview sessions have no `user_id`; ownership goes through their roadmap (`_owned_interview`). Older documents may lack newer fields, so read them with defaults. `DELETE /roadmap/<id>` cascades by hand, so a new collection keyed to roadmaps must be added there.
+
+**AI generation.** A one-node LangGraph in `ai_workflow.py` calls Gemini with a Pydantic schema as structured output. `schemas.py` enforces exact counts (10 questions, 10 feedback entries, 5 strengths/weaknesses/recommendations, 5 practice cards), so prompts and schemas must change together. Without `FLASK_API_KEY`, `generation_graph` is `None` and AI routes return 503 while saved data stays readable.
+
+**Learning loop** (spans several routes):
+
+1. `POST /generate-roadmap` stores the model's `roadmap_json` on the roadmap; `current_step` gates which steps can be interviewed.
+2. `GET /preparation-tasks` lazily materializes study and mock-interview tasks from the roadmap, idempotent by `task_key` (`preparation.py` picks dates).
+3. An interview session advances `current_question` per submitted answer and is finished when it exceeds `total_questions`.
+4. `GET /interview/<id>/feedback` generates feedback on first read, then serves the cached copy. Generating it completes the matching mock-interview task; a passing score (the step's `passing_score`) also advances `current_step`. Finished interviews without feedback appear in history as pending (`feedback_ready: false`).
+5. Topic practice cards are generated once per (roadmap, step, topic) and rescheduled by `topic_practice.py`.
+
+"Today" is computed in `Asia/Kolkata` (`IST` in `app.py`).
+
+**Roles** come from `seed.py`, which only inserts missing titles (editing an existing role there does not update the database). Topics are encoded as `"Topic:Lang1,Lang2|Topic:"` strings and parsed in `RolePage.jsx`.
+
+**Frontend.** React 19 + Vite + Tailwind 4 (configured in `index.css`; dark mode is the `.dark` class set by `ThemeContext`). `InterviewPage.jsx` is a timer-driven state machine (`loading → preparing → answering → submitting`) using the browser's Web Speech APIs, which only work fully in Chromium browsers.

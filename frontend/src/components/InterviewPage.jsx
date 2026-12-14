@@ -22,6 +22,16 @@ import VoiceVisualizer from "./VoiceVisualizer";
 import useTheme from "../context/ThemeContext";
 import { apiFetch } from "../api";
 
+const joinText = (...parts) => parts.filter(Boolean).join(" ");
+
+const CODE_LANGUAGES = [
+  { value: "javascript", label: "JavaScript" },
+  { value: "python", label: "Python" },
+  { value: "java", label: "Java" },
+  { value: "cpp", label: "C++" },
+  { value: "sql", label: "SQL" },
+];
+
 export default function InterviewPage() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -47,6 +57,7 @@ export default function InterviewPage() {
 
   const [activeTab, setActiveTab] = useState("transcript"); // "transcript" | "editor"
   const [code, setCode] = useState("");
+  const [codeLanguage, setCodeLanguage] = useState("javascript");
 
   // Voice & Speech controls
   const [isMicMuted, setIsMicMuted] = useState(false);
@@ -58,6 +69,8 @@ export default function InterviewPage() {
   const recognitionRef = useRef(null);
   const isMicMutedRef = useRef(isMicMuted);
   const utteranceRef = useRef(null);
+  const interimRef = useRef("");
+  const isReplayingRef = useRef(false);
 
   // Stop any active speech synthesis
   const stopSpeaking = () => {
@@ -100,30 +113,55 @@ export default function InterviewPage() {
 
   // Replay question audio
   const handleReplayQuestion = async () => {
-    if (question) {
-      await speak(question);
+    if (!question) return;
+    const recognition = state === "answering" ? recognitionRef.current : null;
+    if (recognition) {
+      isReplayingRef.current = true;
+      try {
+        recognition.stop();
+      } catch { /* already stopped */ }
+    }
+    await speak(question);
+    isReplayingRef.current = false;
+    if (recognition && recognitionRef.current === recognition && !isMicMutedRef.current) {
+      try {
+        recognition.start();
+      } catch { /* onend restarts it */ }
     }
   };
 
-  // Skip prep time directly to answering
-  const handleSkipPrep = () => {
+  const startAnswering = () => {
     stopSpeaking();
+    setTimeLeft(maxTime);
+    setTotalTimerDuration(maxTime);
+    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+      setSpeechError("Voice input is not supported in this browser. You can type your answer below.");
+    }
     setState("answering");
+  };
+
+  const resetForNextQuestion = () => {
+    savedTranscript.current = "";
+    interimRef.current = "";
+    setCurrentTranscript("");
+    setAns("");
+    setCode("");
+    setSpeechError("");
+    setTimeLeft(-1);
+    setState("loading");
   };
 
   // Fetch current question details
   useEffect(() => {
-    setCurrentTranscript("");
-    savedTranscript.current = "";
-    setAns("");
-    setCode("");
-    setState("loading");
-    setSpeechError("");
-
     async function fetchQuestionDetails() {
       try {
         const res = await apiFetch(`/fetch_interview/${id}/current`);
         const data = await res.json();
+
+        if (res.status === 409) {
+          navigate(`/feedback/${id}`, { replace: true });
+          return;
+        }
 
         if (res.ok && data.question) {
           setQuestionNumber(data.question_number);
@@ -136,6 +174,8 @@ export default function InterviewPage() {
           setMaxTime(mTime);
           setHint(data.question["hint"] || "Structure your answer: Context, Action, Result, and Key Learnings.");
           setLoadError("");
+          setTimeLeft(pTime);
+          setTotalTimerDuration(pTime);
           setState("preparing");
         } else {
           throw new Error(data.message || "Could not load this interview question.");
@@ -151,46 +191,49 @@ export default function InterviewPage() {
     return () => {
       stopSpeaking();
     };
-  }, [quesChange, id]);
+  }, [quesChange, id, navigate]);
+
+  // Warn before a refresh or tab close throws away the current answer
+  useEffect(() => {
+    const warn = (event) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
   // Handle state transitions: preparing & answering
   useEffect(() => {
-    if (state === "loading") {
-      setTimeLeft(0);
-      setTotalTimerDuration(1);
-    } else if (state === "preparing") {
+    if (state === "preparing") {
       let timer;
-      setTimeLeft(prepTime);
-      setTotalTimerDuration(prepTime || 15);
-
+      let cancelled = false;
       async function startPrep() {
         if (question) {
-          await speak(question);
+          // Some browsers never report the end of speech, so don't wait forever.
+          await Promise.race([
+            speak(question),
+            new Promise((resolve) => setTimeout(resolve, Math.max(6000, question.length * 100))),
+          ]);
         }
+        if (cancelled) return;
+        let remaining = prepTime;
         timer = setInterval(() => {
-          setTimeLeft((prev) => {
-            if (prev > 1) {
-              return prev - 1;
-            } else {
-              clearInterval(timer);
-              setState("answering");
-              return 0;
-            }
-          });
+          remaining -= 1;
+          if (remaining > 0) {
+            setTimeLeft(remaining);
+          } else {
+            clearInterval(timer);
+            startAnswering();
+          }
         }, 1000);
       }
 
       startPrep();
 
       return () => {
+        cancelled = true;
         clearInterval(timer);
         stopSpeaking();
       };
     } else if (state === "answering") {
-      stopSpeaking();
-      setTimeLeft(maxTime);
-      setTotalTimerDuration(maxTime || 120);
-
       let timer;
       let isIntentionallyStopped = false;
 
@@ -213,28 +256,39 @@ export default function InterviewPage() {
           }
         }
 
-        let liveText = "";
+        let micUnavailable = false;
+
+        // Finished phrases are appended once, so manual edits are never overwritten.
         recognition.onresult = (event) => {
-          liveText = "";
-          for (let i = 0; i < event.results.length; i++) {
-            liveText += event.results[i][0].transcript;
+          if (isIntentionallyStopped) return;
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const text = event.results[i][0].transcript.trim();
+            if (event.results[i].isFinal) {
+              savedTranscript.current = joinText(savedTranscript.current, text);
+            } else {
+              interim = joinText(interim, text);
+            }
           }
 
-          setCurrentTranscript(liveText);
-          const fullText = (savedTranscript.current ? savedTranscript.current + " " : "") + liveText;
-          setAns(fullText);
+          interimRef.current = interim;
+          setCurrentTranscript(interim);
+          setAns(savedTranscript.current);
         };
 
         recognition.onend = () => {
-          if (liveText) {
-            savedTranscript.current = (savedTranscript.current ? savedTranscript.current + " " : "") + liveText;
+          if (isIntentionallyStopped) return;
+          if (interimRef.current) {
+            savedTranscript.current = joinText(savedTranscript.current, interimRef.current);
+            interimRef.current = "";
+            setAns(savedTranscript.current);
           }
           setCurrentTranscript("");
 
-          if (!isIntentionallyStopped && !isMicMutedRef.current) {
+          if (!micUnavailable && !isMicMutedRef.current && !isReplayingRef.current) {
             try {
               recognition.start();
-            } catch (e) {
+            } catch {
               // Ignore restart error
             }
           }
@@ -242,32 +296,31 @@ export default function InterviewPage() {
 
         recognition.onerror = (event) => {
           console.warn("Speech recognition error:", event.error);
-          if (event.error === "not-allowed") {
-            setSpeechError("Microphone permission was denied. Please allow microphone access in your browser.");
-          } else if (event.error !== "no-speech") {
+          if (["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(event.error)) {
+            micUnavailable = true;
+            setSpeechError(
+              event.error === "network"
+                ? "Voice recognition could not reach its service. Type your answer below."
+                : "No microphone access. Allow it in your browser, or type your answer below.",
+            );
+          } else if (event.error !== "no-speech" && event.error !== "aborted") {
             setSpeechError(`Voice notice: ${event.error}`);
           }
         };
-      } else {
-        setSpeechError("Web Speech API is not supported in this browser. You can type your answer below.");
       }
 
+      let remaining = maxTime;
       timer = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev > 1) {
-            return prev - 1;
-          } else {
-            clearInterval(timer);
-            isIntentionallyStopped = true;
-            if (recognitionRef.current) {
-              try {
-                recognitionRef.current.stop();
-              } catch (e) {}
-            }
-            setState("submitting");
-            return 0;
-          }
-        });
+        remaining -= 1;
+        setTimeLeft(Math.max(remaining, 0));
+        if (remaining <= 0) {
+          clearInterval(timer);
+          isIntentionallyStopped = true;
+          try {
+            recognitionRef.current?.stop();
+          } catch { /* already stopped */ }
+          setState("submitting");
+        }
       }, 1000);
 
       return () => {
@@ -276,20 +329,24 @@ export default function InterviewPage() {
         if (recognitionRef.current) {
           try {
             recognitionRef.current.stop();
-          } catch (e) {}
+          } catch { /* already stopped */ }
+          recognitionRef.current = null;
         }
       };
     } else if (state === "submitting") {
-      stopSpeaking();
+      window.speechSynthesis?.cancel(); // the utterance's onerror updates the UI
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch (e) {}
+        } catch { /* already stopped */ }
       }
 
       async function submitAnswer() {
         try {
-          const finalSubmission = `${ans.trim()}${code.trim() ? `\n\n\`\`\`\n${code.trim()}\n\`\`\`` : ""}`;
+          const spoken = joinText(ans.trim(), interimRef.current);
+          interimRef.current = "";
+          savedTranscript.current = spoken;
+          const finalSubmission = `${spoken}${code.trim() ? `\n\n\`\`\`${codeLanguage}\n${code.trim()}\n\`\`\`` : ""}`;
 
           const res = await apiFetch(`/interview/${id}/answer`, {
             method: "POST",
@@ -313,13 +370,16 @@ export default function InterviewPage() {
           } else if (data.next_question) {
             setQuestionNumber((prev) => prev + 1);
             setSubmissionError("");
-            setState("loading");
+            resetForNextQuestion();
             setQuesChange((prev) => prev + 1);
           } else {
             throw new Error("The server did not confirm that your answer was saved.");
           }
         } catch (err) {
           console.error("Submission failed:", err);
+          // Show everything that was captured, so the retry sends the same answer.
+          setAns(savedTranscript.current);
+          setCurrentTranscript("");
           setSubmissionError(err.message || "Your answer could not be saved. Please retry.");
           setState("submitError");
         }
@@ -327,6 +387,8 @@ export default function InterviewPage() {
 
       submitAnswer();
     }
+    // Runs once per phase change; re-running on other values would restart the timers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, quesChange]);
 
   // Toggle Mic Pause/Resume
@@ -339,7 +401,7 @@ export default function InterviewPage() {
       if (recognitionRef.current) {
         try {
           recognitionRef.current.start();
-        } catch (e) {}
+        } catch { /* already stopped */ }
       }
     } else {
       isMicMutedRef.current = true;
@@ -347,7 +409,7 @@ export default function InterviewPage() {
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch (e) {}
+        } catch { /* already stopped */ }
       }
     }
   };
@@ -355,18 +417,23 @@ export default function InterviewPage() {
   // Clear transcript
   const handleClearTranscript = () => {
     savedTranscript.current = "";
+    interimRef.current = "";
     setCurrentTranscript("");
     setAns("");
   };
 
   // Explicit submit / next
   const handleNextQuestion = () => {
+    const isEmpty = !ans.trim() && !currentTranscript && !code.trim();
+    if (isEmpty && !window.confirm("Submit without an answer? You can't come back to this question.")) {
+      return;
+    }
     setSubmissionError("");
     stopSpeaking();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (e) {}
+      } catch { /* already stopped */ }
     }
     setState("submitting");
   };
@@ -464,6 +531,14 @@ export default function InterviewPage() {
               <span>{timeLeft >= 0 ? `${timeLeft}s` : "--"}</span>
             </div>
           </div>
+          {(state === "preparing" || state === "answering") && (
+            <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all duration-1000 ease-linear ${state === "preparing" ? "bg-amber-500" : "bg-indigo-500"}`}
+                style={{ width: `${timerPercentage}%` }}
+              />
+            </div>
+          )}
         </div>
 
         {/* Question & AI Persona Card */}
@@ -528,7 +603,7 @@ export default function InterviewPage() {
 
                 {state === "preparing" && (
                   <button
-                    onClick={handleSkipPrep}
+                    onClick={startAnswering}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm"
                   >
                     <Mic size={14} /> Skip Prep & Answer Now
@@ -637,7 +712,10 @@ export default function InterviewPage() {
               <div className="space-y-3">
                 <textarea
                   value={ans}
-                  onChange={(e) => setAns(e.target.value)}
+                  onChange={(e) => {
+                    savedTranscript.current = e.target.value;
+                    setAns(e.target.value);
+                  }}
                   placeholder={
                     state === "answering"
                       ? "Start speaking your answer... It will be transcribed here automatically. You can also edit it directly!"
@@ -655,10 +733,23 @@ export default function InterviewPage() {
                 )}
               </div>
             ) : (
+              <div className="space-y-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Language
+                <select
+                  value={codeLanguage}
+                  onChange={(e) => setCodeLanguage(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+                >
+                  {CODE_LANGUAGES.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
               <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
                 <Editor
                   height="340px"
-                  language="javascript"
+                  language={codeLanguage}
                   value={code}
                   onChange={(value) => setCode(value || "")}
                   theme={theme === "dark" ? "vs-dark" : "vs-light"}
@@ -670,6 +761,7 @@ export default function InterviewPage() {
                     automaticLayout: true,
                   }}
                 />
+              </div>
               </div>
             )}
           </div>
@@ -695,7 +787,9 @@ export default function InterviewPage() {
                 ? "Submitting..."
                 : state === "submitError"
                   ? "Retry Submission"
-                  : "Submit & Next Question"}
+                  : state === "preparing"
+                    ? "Skip Question"
+                    : "Submit & Next Question"}
             </span>
             <ArrowRight size={18} />
           </button>

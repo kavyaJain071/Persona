@@ -7,16 +7,21 @@ function RoleGrid({ embedded = false }) {
   const [roles, setRoles] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     apiFetch("/roles")
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error("Could not load roles.");
+        return res.json();
+      })
       .then((data) => {
         setRoles(data);
         setLoading(false);
       })
       .catch((err) => {
         console.error("Failed to load roles", err);
+        setLoadError("Could not load interview roles. Refresh the page to try again.");
         setLoading(false);
       });
   }, []);
@@ -70,6 +75,8 @@ function RoleGrid({ embedded = false }) {
             />
           ))}
         </div>
+      ) : loadError ? (
+        <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{loadError}</p>
       ) : filteredRoles.length === 0 ? (
         <div className="text-center py-12 bg-white/60 dark:bg-slate-900/60 rounded-3xl border border-slate-200 dark:border-slate-800 p-8">
           <p className="text-slate-600 dark:text-slate-400 text-sm">

@@ -6,6 +6,8 @@ import {
   Sun,
   Moon,
   FolderClock,
+  BookMarked,
+  Target,
   LogOut,
   LayoutDashboard,
   Sparkles,
@@ -57,6 +59,8 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
   const navLinks = [
     { label: "Dashboard", path: "/", icon: LayoutDashboard },
     { label: "Past Interviews", path: "/past-interviews", icon: FolderClock },
+    { label: "Weak Spots", path: "/review", icon: Target },
+    { label: "Story Bank", path: "/stories", icon: BookMarked },
   ];
 
   const firstLetter = userName ? userName[0].toUpperCase() : "U";
@@ -81,7 +85,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="hidden md:flex items-center gap-1.5">
+        <div className="hidden lg:flex items-center gap-1.5">
           {navLinks.map((link) => {
             const Icon = link.icon;
             const isActive = location.pathname === link.path;
@@ -89,7 +93,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
               <button
                 key={link.path}
                 onClick={() => navigate(link.path)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-sm font-medium transition duration-150 ${
+                className={`flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-sm font-medium transition duration-150 ${
                   isActive
                     ? "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60"
@@ -143,25 +147,18 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{userName || "User"}</p>
               </div>
 
-              <button
-                onClick={() => {
-                  setDropdownOpen(false);
-                  navigate("/");
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-              >
-                <LayoutDashboard size={15} /> Dashboard
-              </button>
-
-              <button
-                onClick={() => {
-                  setDropdownOpen(false);
-                  navigate("/past-interviews");
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-              >
-                <FolderClock size={15} /> Past Interviews
-              </button>
+              {navLinks.map(({ label, path, icon: Icon }) => (
+                <button
+                  key={path}
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    navigate(path);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                >
+                  <Icon size={15} /> {label}
+                </button>
+              ))}
 
               <button
                 onClick={() => {
@@ -178,7 +175,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
                 </span>
               </button>
 
-              <div className="h-px bg-slate-100 dark:border-slate-800 my-1" />
+              <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
 
               <button
                 onClick={handleLogout}

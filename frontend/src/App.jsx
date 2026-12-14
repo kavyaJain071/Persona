@@ -14,6 +14,9 @@ import LoadingScreen from './components/LoadingScreen'
 import InterviewPage from './components/InterviewPage'
 import PastInterviews from './components/PastInterviews'
 import TopicPracticePage from './components/TopicPracticePage'
+import StoryBank from './components/StoryBank'
+import ReviewMistakes from './components/ReviewMistakes'
+import NotFound from './components/NotFound'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
@@ -49,7 +52,7 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
   if (loading) return <LoadingScreen />;
 
   if (!authenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
   return (
@@ -103,7 +106,10 @@ function App() {
               element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <FeedbackPage />}
             />
             <Route path="/past-interviews" element={<PastInterviews />} />
+            <Route path="/review" element={<ReviewMistakes />} />
+            <Route path="/stories" element={<StoryBank />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </UserProvider>
     </ThemeProvider>
