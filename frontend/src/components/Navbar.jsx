@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import useUser from "../context/UserContext";
 import useTheme from "../context/ThemeContext";
 import {
@@ -8,6 +8,10 @@ import {
   FolderClock,
   BookMarked,
   Target,
+  Briefcase,
+  FileText,
+  Library,
+  TrendingUp,
   LogOut,
   LayoutDashboard,
   Sparkles,
@@ -21,6 +25,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
   const { userName, setUserName } = useUser();
   const { theme, toggleTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const dropdownRef = useRef(null);
 
   // Close dropdown on outside click
@@ -56,12 +61,28 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
     }
   };
 
-  const navLinks = [
-    { label: "Dashboard", path: "/", icon: LayoutDashboard },
-    { label: "Past Interviews", path: "/past-interviews", icon: FolderClock },
+  const practiceLinks = [
+    { label: "Question Bank", path: "/questions", icon: Library },
+    { label: "Resume Mock", path: "/mock", icon: FileText },
     { label: "Weak Spots", path: "/review", icon: Target },
     { label: "Story Bank", path: "/stories", icon: BookMarked },
   ];
+  // An entry with "children" is a menu on wide screens.
+  const navItems = [
+    { label: "Dashboard", path: "/", icon: LayoutDashboard },
+    { label: "Practice", icon: Sparkles, children: practiceLinks },
+    { label: "Applications", path: "/applications", icon: Briefcase },
+    { label: "Progress", path: "/progress", icon: TrendingUp },
+    { label: "History", path: "/past-interviews", icon: FolderClock },
+  ];
+  const allLinks = navItems.flatMap((item) => item.children || [item]);
+
+  const linkClass = (isActive) =>
+    `flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-sm font-medium transition duration-150 ${
+      isActive
+        ? "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold shadow-sm"
+        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60"
+    }`;
 
   const firstLetter = userName ? userName[0].toUpperCase() : "U";
 
@@ -86,24 +107,50 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
 
         {/* Navigation Tabs */}
         <div className="hidden lg:flex items-center gap-1.5">
-          {navLinks.map((link) => {
-            const Icon = link.icon;
-            const isActive = location.pathname === link.path;
-            return (
-              <button
-                key={link.path}
-                onClick={() => navigate(link.path)}
-                className={`flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-sm font-medium transition duration-150 ${
-                  isActive
-                    ? "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold shadow-sm"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60"
-                }`}
+          {navItems.map(({ label, path, icon: Icon, children }) =>
+            children ? (
+              <div
+                key={label}
+                className="relative"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setPracticeOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setPracticeOpen(false);
+                }}
               >
+                <button
+                  type="button"
+                  aria-expanded={practiceOpen}
+                  onClick={() => setPracticeOpen((open) => !open)}
+                  className={linkClass(children.some((child) => child.path === location.pathname))}
+                >
+                  <Icon size={16} />
+                  <span>{label}</span>
+                  <ChevronDown size={14} />
+                </button>
+                {practiceOpen && (
+                  <div className="absolute left-0 top-11 z-50 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                    {children.map((child) => (
+                      <Link
+                        key={child.path}
+                        to={child.path}
+                        onClick={() => setPracticeOpen(false)}
+                        className={linkClass(location.pathname === child.path)}
+                      >
+                        <child.icon size={16} /> {child.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link key={path} to={path} className={linkClass(location.pathname === path)}>
                 <Icon size={16} />
-                <span>{link.label}</span>
-              </button>
-            );
-          })}
+                <span>{label}</span>
+              </Link>
+            ),
+          )}
         </div>
       </div>
 
@@ -141,13 +188,13 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
 
           {/* Dropdown Menu */}
           {dropdownOpen && (
-            <div className="absolute right-0 top-12 w-52 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl shadow-slate-900/10 p-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute right-0 top-12 w-52 max-h-[75vh] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl shadow-slate-900/10 p-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-1">
                 <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider">Signed in as</p>
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{userName || "User"}</p>
               </div>
 
-              {navLinks.map(({ label, path, icon: Icon }) => (
+              {allLinks.map(({ label, path, icon: Icon }) => (
                 <button
                   key={path}
                   onClick={() => {

@@ -28,7 +28,7 @@ Local development needs a running MongoDB and a root `.env` (copy `.env.example`
 
 In `frontend/`: `npm ci`, `npm run dev`, `npm run build`, `npm run lint`.
 
-Backend tests (`unittest`, pure-logic modules only, no MongoDB needed), all and a single one:
+Backend tests (`unittest`), all and a single one. `test_routes.py` needs a running MongoDB (it uses and drops its own `persona_route_tests` database) and is skipped without one:
 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s backend\tests
@@ -52,9 +52,9 @@ docker compose exec -T api python -m unittest discover -s backend/tests
 
 **Request path.** The SPA calls Flask only through `apiFetch` (`frontend/src/api.js`), which prefixes `/api`. Vite (dev) and Nginx (prod) strip that prefix, so Flask routes have no `/api`. Auth is a Flask session cookie; `ProtectedRoute` in `App.jsx` re-checks `/me` on every path change.
 
-**Backend layout.** All routes are in `backend/app.py`. Anything testable without a database belongs in a pure module (`preparation.py`, `topic_practice.py`, `stories.py`, `schemas.py`, `prompts.py`); importing `app.py` pings MongoDB at import time.
+**Backend layout.** Core routes are in `backend/app.py`; newer features are blueprints in `backend/features/`, which use `features/common.py` for auth, IST, activity logging and `create_interview`, and reach the model through `app.extensions`. Anything testable without a database belongs in a pure module (`preparation.py`, `progress.py`, `applications.py`, `question_bank.py`, etc.). Importing `app.py` or anything that imports `database.py` pings MongoDB, so pure tests must not (that includes `seed.py`).
 
-**Persistence.** MongoDB with integer `_id`s from a `counters` collection (`insert_document`/`next_id` in `database.py`, where indexes are also defined). Roadmaps, interviews, tasks and cards are private: check ownership through `user_id`. Interview sessions have no `user_id`; ownership goes through their roadmap (`_owned_interview`). Older documents may lack newer fields, so read them with defaults. `DELETE /roadmap/<id>` cascades by hand, so a new collection keyed to roadmaps must be added there.
+**Persistence.** MongoDB with integer `_id`s from a `counters` collection (`insert_document`/`next_id` in `database.py`, where indexes are also defined). Roadmaps, interviews, tasks and cards are private: check ownership through `user_id`. Roadmap interviews have no `user_id`; ownership goes through their roadmap (`_owned_interview`). Resume/JD mocks are the exception: `roadmap_id` is null and they carry `user_id`, `title` and `passing_score`, so queries over interviews need both cases. Older documents may lack newer fields, so read them with defaults. `DELETE /roadmap/<id>` cascades by hand, so a new collection keyed to roadmaps must be added there.
 
 **AI generation.** A one-node LangGraph in `ai_workflow.py` calls Gemini with a Pydantic schema as structured output. `schemas.py` enforces exact counts (10 questions, 10 feedback entries, 5 strengths/weaknesses/recommendations, 5 practice cards), so prompts and schemas must change together. Without `FLASK_API_KEY`, `generation_graph` is `None` and AI routes return 503 while saved data stays readable.
 
@@ -65,6 +65,7 @@ docker compose exec -T api python -m unittest discover -s backend/tests
 3. An interview session advances `current_question` per submitted answer and is finished when it exceeds `total_questions`.
 4. `GET /interview/<id>/feedback` generates feedback on first read, then serves the cached copy. Generating it completes the matching mock-interview task; a passing score (the step's `passing_score`) also advances `current_step`. Finished interviews without feedback appear in history as pending (`feedback_ready: false`).
 5. Topic practice cards are generated once per (roadmap, step, topic) and rescheduled by `topic_practice.py`.
+6. Practice actions call `record_activity`, which feeds the streak on the Progress page.
 
 "Today" is computed in `Asia/Kolkata` (`IST` in `app.py`).
 

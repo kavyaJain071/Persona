@@ -68,6 +68,13 @@ Run backend schema tests from the repository root:
   schedule based on how well the student recalled each answer.
 - Roadmap progress, average completed-interview scores and a countdown to the
   target interview date on the dashboard.
+- A built-in question bank (HR and five roles) with model answers and progress
+  marks. No AI key needed.
+- Application tracker: status, deadlines and interview dates, with the next two
+  weeks shown on the dashboard.
+- Progress page: practice streak, score trend, skill averages and weak areas.
+- Resume Mock: an interview generated from a pasted resume or job description.
+  The text is sent to Google's AI and is not saved.
 - Weak Spots: retry interview questions that scored below 60, without using AI.
 - Story Bank: write and keep STAR stories for HR and behavioral rounds.
 
