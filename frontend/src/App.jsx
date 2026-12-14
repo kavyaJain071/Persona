@@ -18,6 +18,7 @@ import StoryBank from './components/StoryBank'
 import ReviewMistakes from './components/ReviewMistakes'
 import NotFound from './components/NotFound'
 import QuestionBank from './components/QuestionBank'
+import Applications from './components/Applications'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
@@ -110,6 +111,7 @@ function App() {
             <Route path="/review" element={<ReviewMistakes />} />
             <Route path="/stories" element={<StoryBank />} />
             <Route path="/questions" element={<QuestionBank />} />
+            <Route path="/applications" element={<Applications />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -97,5 +97,18 @@ class QuestionBankRouteTests(RouteTestCase):
         self.assertIsNone(status_of(other))
 
 
+class ApplicationRouteTests(RouteTestCase):
+    def test_other_students_cannot_see_or_change_an_application(self):
+        created = self.client.post("/applications", json={"company": "Acme", "role": "Intern"})
+        application_id = created.get_json()["application"]["id"]
+        other = self.sign_up("classmate")
+        url = f"/applications/{application_id}"
+
+        self.assertEqual(other.get("/applications").get_json()["applications"], [])
+        self.assertEqual(other.put(url, json={"company": "x", "role": "y"}).status_code, 404)
+        self.assertEqual(other.delete(url).status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

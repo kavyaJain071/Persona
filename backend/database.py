@@ -35,12 +35,14 @@ topic_practice_cards = mongo_db["topic_practice_cards"]
 star_stories = mongo_db["star_stories"]
 question_progress = mongo_db["question_progress"]
 activity_days = mongo_db["activity_days"]
+applications = mongo_db["applications"]
 
 
 def initialize_database() -> None:
     mongo_client.admin.command("ping")
     users.create_index([("username", ASCENDING)], unique=True)
     star_stories.create_index([("user_id", ASCENDING)])
+    applications.create_index([("user_id", ASCENDING)])
     question_progress.create_index(
         [("user_id", ASCENDING), ("question_id", ASCENDING)],
         unique=True,

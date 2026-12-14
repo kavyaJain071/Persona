@@ -4,6 +4,7 @@ import useUser from "../context/UserContext";
 import RoadmapCard from "./RoadmapCard";
 import DailyPreparationPlan from "./DailyPreparationPlan";
 import TopicReviewSummary from "./TopicReviewSummary";
+import ComingUp from "./ComingUp";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import {
@@ -159,6 +160,7 @@ function Dashboard() {
           </div>
         </div>
 
+        <ComingUp />
         <DailyPreparationPlan />
         <TopicReviewSummary />
 

@@ -7,7 +7,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
-from .features import question_bank
+from .features import applications, question_bank
 from .features.common import IST, json_body, record_activity
 from .database import (
     find_or_404,
@@ -61,6 +61,7 @@ API_KEY = os.getenv("FLASK_API_KEY")
 initialize_database()
 generation_graph = create_generation_graph(API_KEY) if API_KEY else None
 app.register_blueprint(question_bank.blueprint)
+app.register_blueprint(applications.blueprint)
 
 
 @app.errorhandler(HTTPException)
