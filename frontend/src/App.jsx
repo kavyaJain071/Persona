@@ -21,12 +21,13 @@ import QuestionBank from './components/QuestionBank'
 import Applications from './components/Applications'
 import Progress from './components/Progress'
 import ResumeMock from './components/ResumeMock'
+import AdminPage from './components/AdminPage'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
   const [loading, setLoading] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const { setUserName } = useUser();
+  const { setUserName, setIsAdmin } = useUser();
   const location = useLocation();
 
   useEffect(() => {
@@ -39,6 +40,7 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
           if (res.ok && data.username) {
             setUserName(data.username);
           }
+          setIsAdmin(Boolean(data.admin));
           setAuthenticated(res.ok);
         }
       } catch {
@@ -51,7 +53,7 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
     return () => {
       isMounted = false;
     };
-  }, [location.pathname, setUserName]);
+  }, [location.pathname, setUserName, setIsAdmin]);
 
   if (loading) return <LoadingScreen />;
 
@@ -72,10 +74,11 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
 function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [userName, setUserName] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   return (
     <ThemeProvider>
-      <UserProvider value={{ userName, setUserName }}>
+      <UserProvider value={{ userName, setUserName, isAdmin, setIsAdmin }}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -116,6 +119,7 @@ function App() {
             <Route path="/applications" element={<Applications />} />
             <Route path="/progress" element={<Progress />} />
             <Route path="/mock" element={<ResumeMock />} />
+            <Route path="/admin" element={<AdminPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

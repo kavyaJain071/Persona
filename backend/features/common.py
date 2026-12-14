@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from flask import abort, request, session
 
-from ..database import activity_days, insert_document
+from ..database import activity_days, insert_document, users
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -13,6 +13,14 @@ def require_user() -> int:
     user_id = session.get("user_id")
     if user_id is None:
         abort(401)
+    return user_id
+
+
+def require_admin() -> int:
+    """Checked against the database every time, so removing rights is immediate."""
+    user_id = require_user()
+    if not users.find_one({"_id": user_id, "admin": True}):
+        abort(403)
     return user_id
 
 

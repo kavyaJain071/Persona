@@ -9,6 +9,7 @@ import {
   BookMarked,
   Target,
   Briefcase,
+  Settings2,
   FileText,
   Library,
   TrendingUp,
@@ -22,7 +23,7 @@ import { apiFetch } from "../api";
 function Navbar({ isLoggingOut, setIsLoggingOut }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userName, setUserName } = useUser();
+  const { userName, setUserName, isAdmin } = useUser();
   const { theme, toggleTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -76,6 +77,8 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
     { label: "History", path: "/past-interviews", icon: FolderClock },
   ];
   const allLinks = navItems.flatMap((item) => item.children || [item]);
+  // Admin lives in the account menu only, to keep the top bar short.
+  if (isAdmin) allLinks.push({ label: "Admin", path: "/admin", icon: Settings2 });
 
   const linkClass = (isActive) =>
     `flex items-center gap-2 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-sm font-medium transition duration-150 ${

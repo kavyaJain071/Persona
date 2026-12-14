@@ -13,6 +13,7 @@ os.environ.setdefault("SECRET_KEY", "route-tests")
 try:
     from backend import app as app_module
     from backend import database
+    from backend.seed import seed_content
 except Exception as error:  # no MongoDB, or dependencies missing
     app_module = None
     IMPORT_ERROR = str(error)
@@ -24,6 +25,7 @@ class RouteTestCase(unittest.TestCase):
         assert database.mongo_db.name == TEST_DATABASE
         database.mongo_client.drop_database(TEST_DATABASE)
         database.initialize_database()
+        seed_content()
         self.client = self.sign_up("student")
 
     @classmethod
@@ -175,6 +177,56 @@ class MockInterviewRouteTests(RouteTestCase):
         self.assertEqual(self.client.post("/mock-interview", json={}).status_code, 400)
         response = self.client.post("/mock-interview", json={"resume": "x" * 8001})
         self.assertEqual(response.status_code, 400)
+
+
+class AdminRouteTests(RouteTestCase):
+    def make_admin(self):
+        database.users.update_one({"username": "student"}, {"$set": {"admin": True}})
+
+    def test_students_cannot_use_admin_routes(self):
+        for response in (
+            self.client.get("/admin/roles"),
+            self.client.post("/admin/questions", json={}),
+            self.client.put("/admin/questions/hr-01", json={}),
+        ):
+            self.assertEqual(response.status_code, 403)
+
+    def test_an_admin_can_add_and_hide_a_role(self):
+        self.make_admin()
+        form = {
+            "title": "QA Intern", "description": "Testing.", "icon": "Bot",
+            "beginner_topics": [],
+            "individual_topics": [{"name": "Testing", "languages": ["Java"]}],
+        }
+        created = self.client.post("/admin/roles", json=form)
+        self.assertEqual(created.status_code, 201)
+        role_id = created.get_json()["item"]["id"]
+        self.assertEqual(
+            self.client.get(f"/role/{role_id}").get_json()["individual_topics"], "Testing:Java"
+        )
+        self.assertEqual(self.client.post("/admin/roles", json=form).status_code, 400)
+
+        self.client.put(f"/admin/roles/{role_id}", json={**form, "active": False})
+        titles = [role["title"] for role in self.client.get("/roles").get_json()]
+        self.assertNotIn("QA Intern", titles)
+
+    def test_admin_edits_survive_seeding_again(self):
+        self.make_admin()
+        item = self.client.get("/admin/questions").get_json()["items"][0]
+        self.client.put(f"/admin/questions/{item['id']}", json={**item, "question": "Changed?"})
+        seed_content()
+
+        questions = self.client.get("/question-bank").get_json()["questions"]
+        self.assertEqual(questions[0]["question"], "Changed?")
+
+
+class LoginLockoutTests(RouteTestCase):
+    def test_repeated_wrong_passwords_are_refused(self):
+        client = app_module.app.test_client()
+        wrong = {"userNameTmp": "student", "password": "wrong-password"}
+        codes = [client.post("/login", json=wrong).status_code for _ in range(6)]
+
+        self.assertEqual(codes, [401] * 5 + [429])
 
 
 if __name__ == "__main__":

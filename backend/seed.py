@@ -1,4 +1,5 @@
-from .database import initialize_database, insert_document, roles
+from .database import bank_questions, initialize_database, insert_document, roles
+from .question_bank import QUESTIONS
 
 
 ROLE = {
@@ -130,8 +131,21 @@ ROLES = (
 )
 
 
-if __name__ == "__main__":
-    initialize_database()
+def seed_content() -> None:
+    """Add built-in content that is missing. Existing entries are never changed,
+    so edits made in the admin panel survive a restart."""
     for role in ROLES:
         if roles.find_one({"title": role["title"]}) is None:
             insert_document("roles", role)
+    for position, question in enumerate(QUESTIONS):
+        document = {key: value for key, value in question.items() if key != "id"}
+        bank_questions.update_one(
+            {"_id": question["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
+
+
+if __name__ == "__main__":
+    initialize_database()
+    seed_content()

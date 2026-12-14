@@ -1,10 +1,13 @@
 from flask import Blueprint, jsonify
 
-from ..database import question_progress
-from ..question_bank import QUESTION_IDS, QUESTIONS, STATUSES
+from ..database import bank_questions, question_progress
+from ..question_bank import STATUSES
 from .common import json_body, record_activity, require_user
 
 blueprint = Blueprint("question_bank", __name__)
+
+VISIBLE = {"active": {"$ne": False}}
+FIELDS = ("role", "category", "question", "reference_answer", "key_points")
 
 
 @blueprint.route("/question-bank")
@@ -16,8 +19,12 @@ def list_questions():
     }
     return jsonify({
         "questions": [
-            {**question, "status": statuses.get(question["id"])}
-            for question in QUESTIONS
+            {
+                "id": question["_id"],
+                **{field: question[field] for field in FIELDS},
+                "status": statuses.get(question["_id"]),
+            }
+            for question in bank_questions.find(VISIBLE).sort("position", 1)
         ],
     })
 
@@ -25,7 +32,7 @@ def list_questions():
 @blueprint.route("/question-bank/<question_id>", methods=["PUT"])
 def mark_question(question_id: str):
     user_id = require_user()
-    if question_id not in QUESTION_IDS:
+    if not bank_questions.find_one({"_id": question_id, **VISIBLE}):
         return jsonify({"success": False, "message": "Question not found"}), 404
     status = json_body().get("status")
     query = {"user_id": user_id, "question_id": question_id}

@@ -1,5 +1,5 @@
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Flask, abort, jsonify, request, session
 from pymongo.errors import DuplicateKeyError
@@ -7,7 +7,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
-from .features import applications, mock, progress, question_bank
+from .features import admin, applications, mock, progress, question_bank
 from .features.common import IST, create_interview, json_body, record_activity
 from .database import (
     find_or_404,
@@ -15,6 +15,7 @@ from .database import (
     insert_document,
     interview_questions,
     interview_sessions,
+    login_attempts,
     mongo_db,
     next_id,
     preparation_tasks,
@@ -64,6 +65,7 @@ app.register_blueprint(question_bank.blueprint)
 app.register_blueprint(applications.blueprint)
 app.register_blueprint(progress.blueprint)
 app.register_blueprint(mock.blueprint)
+app.register_blueprint(admin.blueprint)
 # Blueprints reach the model through these, so tests can replace it in one place.
 app.extensions["ai_available"] = lambda: generation_graph is not None
 app.extensions["generate_output"] = lambda prompt, schema: _generate_output(prompt, schema)
@@ -197,6 +199,10 @@ def health():
     return jsonify({"status": "ok"})
 
 
+MAX_FAILED_LOGINS = 5
+LOGIN_WINDOW_MINUTES = 15
+
+
 @app.route("/register", methods=["POST"])
 def register():
     data = json_body()
@@ -254,14 +260,24 @@ def login():
             "message": "Invalid credentials",
         }), 401
     username = username.strip()
+    # Keyed by address too, so a stranger cannot lock someone else out.
+    attempt_key = f"{username.lower()}|{request.headers.get('X-Real-IP') or request.remote_addr}"
+    since = datetime.now(IST) - timedelta(minutes=LOGIN_WINDOW_MINUTES)
+    if login_attempts.count_documents({"key": attempt_key, "at": {"$gt": since}}) >= MAX_FAILED_LOGINS:
+        return jsonify({
+            "success": False,
+            "message": f"Too many failed attempts. Try again in {LOGIN_WINDOW_MINUTES} minutes.",
+        }), 429
     user = users.find_one({"username": username})
 
     if not user or not check_password_hash(user["password_hash"], password):
+        login_attempts.insert_one({"key": attempt_key, "at": datetime.now(IST)})
         return jsonify({
             "success": False,
             "message": "Invalid credentials",
         }), 401
 
+    login_attempts.delete_many({"key": attempt_key})
     session["user_id"] = user["_id"]
     session["user_name"] = user["username"]
     session.permanent = True
@@ -285,6 +301,7 @@ def me():
     return jsonify({
         "authenticated": True,
         "username": user["username"],
+        "admin": bool(user.get("admin")),
         "preparation_preferences": user.get("preparation_preferences", {}),
     })
 
@@ -706,7 +723,7 @@ def get_roles():
             "description": role.get("description"),
             "icon": role.get("icon"),
         }
-        for role in roles.find()
+        for role in roles.find({"active": {"$ne": False}}).sort("_id", 1)
     ])
 
 
@@ -770,7 +787,7 @@ def generate_roadmap():
         if parsed_target_date < datetime.now(IST).date():
             return jsonify({"success": False, "message": "Target date cannot be in the past"}), 400
 
-    role = find_or_404(roles, {"_id": role_id})
+    role = find_or_404(roles, {"_id": role_id, "active": {"$ne": False}})
     preferences = {
         "experience_level": experience_level,
         "weekly_hours": weekly_hours,
