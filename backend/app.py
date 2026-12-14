@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, abort, jsonify, request, session
 from pymongo.errors import DuplicateKeyError
+from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
@@ -59,6 +60,16 @@ app.config.update(
 API_KEY = os.getenv("FLASK_API_KEY")
 initialize_database()
 generation_graph = create_generation_graph(API_KEY) if API_KEY else None
+
+
+@app.errorhandler(HTTPException)
+def handle_http_error(error):
+    """The UI reads every response as JSON, including abort() errors."""
+    messages = {401: "Please sign in again.", 404: "Not found."}
+    return jsonify({
+        "success": False,
+        "message": messages.get(error.code, error.description),
+    }), error.code
 
 
 def _generate_output(prompt: str, output_schema):
@@ -358,6 +369,37 @@ def get_preparation_tasks():
     })
 
 
+@app.route("/preparation-tasks/replan", methods=["POST"])
+def replan_preparation_tasks():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify({"success": False, "message": "Please sign in"}), 401
+
+    today = datetime.now(IST).date()
+    for roadmap in roadmaps.find({"user_id": user_id}):
+        pending = sorted(
+            preparation_tasks.find({
+                "user_id": user_id,
+                "roadmap_id": roadmap["_id"],
+                "status": "pending",
+            }),
+            key=lambda task: (task["step_number"], task["_id"]),
+        )
+        target_date = roadmap.get("target_date", "")
+        dates = schedule_task_dates(
+            len(pending),
+            roadmap.get("weekly_hours", 5),
+            target_date if target_date >= today.isoformat() else "",
+            today,
+        )
+        for task, scheduled_date in zip(pending, dates):
+            preparation_tasks.update_one(
+                {"_id": task["_id"], "status": "pending"},
+                {"$set": {"scheduled_date": scheduled_date}},
+            )
+    return jsonify({"success": True})
+
+
 @app.route("/preparation-tasks/<int:task_id>", methods=["PATCH"])
 def update_preparation_task(task_id: int):
     user_id = session.get("user_id")
@@ -653,6 +695,7 @@ def get_roles():
             "id": role["_id"],
             "title": role.get("title"),
             "description": role.get("description"),
+            "icon": role.get("icon"),
         }
         for role in roles.find()
     ])
@@ -665,6 +708,7 @@ def get_role(id):
         "id": role["_id"],
         "title": role.get("title"),
         "description": role.get("description"),
+        "icon": role.get("icon"),
         "beginner_topics": role.get("beginner_topics"),
         "individual_topics": role.get("individual_topics"),
     })
@@ -974,18 +1018,15 @@ def submit_answer(session_id):
             "message": "This answer does not match the current question",
         }), 409
 
-    answer_result = interview_questions.update_one(
-        {"_id": question["_id"], "answered": False},
+    # The session update below is the guard against answering twice. Not
+    # requiring "unanswered" here lets a half-saved answer be submitted again.
+    interview_questions.update_one(
+        {"_id": question["_id"]},
         {"$set": {
             "transcript": transcript,
             "answered": True,
         }},
     )
-    if answer_result.modified_count != 1:
-        return jsonify({
-            "success": False,
-            "message": "This question has already been answered",
-        }), 409
 
     next_question_number = interview["current_question"] + 1
     update = {"current_question": next_question_number}

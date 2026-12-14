@@ -24,6 +24,24 @@ import { apiFetch } from "../api";
 
 const joinText = (...parts) => parts.filter(Boolean).join(" ");
 
+// Unsent answers survive a refresh. Storage can be unavailable, so never throw.
+const draftKey = (sessionId, questionId) => `persona-draft-${sessionId}-${questionId}`;
+
+function readDraft(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key, draft) {
+  try {
+    if (draft) localStorage.setItem(key, JSON.stringify(draft));
+    else localStorage.removeItem(key);
+  } catch { /* drafts are optional */ }
+}
+
 const CODE_LANGUAGES = [
   { value: "javascript", label: "JavaScript" },
   { value: "python", label: "Python" },
@@ -168,6 +186,13 @@ export default function InterviewPage() {
           setTotalQuestions(data.total_questions);
           setQuestionId(data.question["id"]);
           setQuestion(data.question["question"]);
+          const draft = readDraft(draftKey(id, data.question["id"]));
+          if (draft) {
+            savedTranscript.current = draft.answer || "";
+            setAns(draft.answer || "");
+            setCode(draft.code || "");
+            if (draft.language) setCodeLanguage(draft.language);
+          }
           const pTime = data.question["thinking_time"] || 15;
           const mTime = data.question["time_limit"] || 120;
           setPrepTime(pTime);
@@ -192,6 +217,14 @@ export default function InterviewPage() {
       stopSpeaking();
     };
   }, [quesChange, id, navigate]);
+
+  useEffect(() => {
+    if (state === "loading" || !questionId) return;
+    writeDraft(
+      draftKey(id, questionId),
+      ans || code ? { answer: ans, code, language: codeLanguage } : null,
+    );
+  }, [ans, code, codeLanguage, id, questionId, state]);
 
   // Warn before a refresh or tab close throws away the current answer
   useEffect(() => {
@@ -365,6 +398,7 @@ export default function InterviewPage() {
             throw new Error(data.message || "Your answer could not be saved.");
           }
 
+          writeDraft(draftKey(id, questionId), null);
           if (data["finished"]) {
             navigate(`/feedback/${id}`);
           } else if (data.next_question) {

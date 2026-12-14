@@ -1,0 +1,87 @@
+"""Route tests against a real MongoDB, in a database that is dropped afterwards.
+
+Skipped when MongoDB is not reachable. Run them inside the Compose API container.
+"""
+import os
+import unittest
+from unittest import mock
+
+TEST_DATABASE = "persona_route_tests"
+os.environ["MONGODB_DATABASE"] = TEST_DATABASE
+os.environ.setdefault("SECRET_KEY", "route-tests")
+
+try:
+    from backend import app as app_module
+    from backend import database
+except Exception as error:  # no MongoDB, or dependencies missing
+    app_module = None
+    IMPORT_ERROR = str(error)
+
+
+@unittest.skipIf(app_module is None, "MongoDB is not available")
+class RouteTestCase(unittest.TestCase):
+    def setUp(self):
+        assert database.mongo_db.name == TEST_DATABASE
+        database.mongo_client.drop_database(TEST_DATABASE)
+        database.initialize_database()
+        self.client = self.sign_up("student")
+
+    @classmethod
+    def tearDownClass(cls):
+        database.mongo_client.drop_database(TEST_DATABASE)
+
+    def sign_up(self, name):
+        client = app_module.app.test_client()
+        credentials = {"username": name, "password": "test-password"}
+        client.post("/register", json=credentials)
+        client.post("/login", json={"userNameTmp": name, "password": credentials["password"]})
+        return client
+
+
+class ErrorResponseTests(RouteTestCase):
+    def test_missing_records_answer_in_json(self):
+        response = self.client.get("/roadmap/999")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.get_json()["success"])
+
+
+class InterviewAnswerTests(RouteTestCase):
+    def test_a_half_saved_answer_can_be_submitted_again(self):
+        user = database.users.find_one({"username": "student"})
+        roadmap = database.insert_document("roadmaps", {"user_id": user["_id"], "role_id": 1})
+        interview = database.insert_document("interview_sessions", {
+            "roadmap_id": roadmap["_id"], "current_question": 1,
+            "total_questions": 1, "completed_at": None,
+        })
+        question = database.insert_document("interview_questions", {
+            "session_id": interview["_id"], "question_order": 1, "answered": True,
+        })
+
+        response = self.client.post(
+            f"/interview/{interview['_id']}/answer",
+            json={"question_id": question["_id"], "transcript": "again"},
+        )
+
+        self.assertEqual(response.get_json(), {"finished": True})
+
+
+class ReplanTests(RouteTestCase):
+    def test_overdue_tasks_move_to_today_or_later(self):
+        user = database.users.find_one({"username": "student"})
+        roadmap = database.insert_document("roadmaps", {
+            "user_id": user["_id"], "role_id": 1, "weekly_hours": 5,
+        })
+        task = database.insert_document("preparation_tasks", {
+            "user_id": user["_id"], "roadmap_id": roadmap["_id"], "task_key": "a",
+            "step_number": 1, "status": "pending", "scheduled_date": "2000-01-01",
+        })
+
+        self.assertEqual(self.client.post("/preparation-tasks/replan").status_code, 200)
+
+        moved = database.preparation_tasks.find_one({"_id": task["_id"]})
+        self.assertGreater(moved["scheduled_date"], "2000-01-01")
+
+
+if __name__ == "__main__":
+    unittest.main()
