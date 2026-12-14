@@ -1,6 +1,5 @@
 import os
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
 from flask import Flask, abort, jsonify, request, session
 from pymongo.errors import DuplicateKeyError
@@ -8,6 +7,8 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
+from .features import question_bank
+from .features.common import IST, json_body, record_activity
 from .database import (
     find_or_404,
     initialize_database,
@@ -46,7 +47,6 @@ from .topic_practice import schedule_next_review
 
 
 app = Flask(__name__)
-IST = ZoneInfo("Asia/Kolkata")
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
     raise ValueError("SECRET_KEY is not set")
@@ -60,6 +60,7 @@ app.config.update(
 API_KEY = os.getenv("FLASK_API_KEY")
 initialize_database()
 generation_graph = create_generation_graph(API_KEY) if API_KEY else None
+app.register_blueprint(question_bank.blueprint)
 
 
 @app.errorhandler(HTTPException)
@@ -76,11 +77,6 @@ def _generate_output(prompt: str, output_schema):
     if generation_graph is None:
         return None
     return generate_output(generation_graph, prompt, output_schema)
-
-
-def _json_body() -> dict:
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else {}
 
 
 def _owned_roadmap(roadmap_id: int) -> dict:
@@ -192,7 +188,7 @@ def health():
 
 @app.route("/register", methods=["POST"])
 def register():
-    data = _json_body()
+    data = json_body()
     username = data.get("username")
     password = data.get("password")
     if not isinstance(username, str) or not username.strip():
@@ -238,7 +234,7 @@ def register():
 
 @app.route("/login", methods=["POST"])
 def login():
-    data = _json_body()
+    data = json_body()
     username = data.get("userNameTmp")
     password = data.get("password")
     if not isinstance(username, str) or not isinstance(password, str):
@@ -406,7 +402,7 @@ def update_preparation_task(task_id: int):
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
-    data = _json_body()
+    data = json_body()
     action = data.get("action")
     if not isinstance(action, str) or action not in {"complete", "reschedule"}:
         return jsonify({"success": False, "message": "Invalid task action"}), 400
@@ -431,6 +427,7 @@ def update_preparation_task(task_id: int):
                 "success": False,
                 "message": "This task can no longer be completed.",
             }), 409
+        record_activity(user_id)
         return jsonify({"success": True, "status": "completed"})
 
     scheduled_date = data.get("scheduled_date")
@@ -474,7 +471,7 @@ def get_topic_practice():
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
-    data = _json_body()
+    data = json_body()
     roadmap_id = data.get("roadmap_id")
     step_number = data.get("step_number")
     topic_index = data.get("topic_index")
@@ -630,7 +627,7 @@ def review_topic_practice_card(card_id: int):
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
-    data = _json_body()
+    data = json_body()
     rating = data.get("rating")
     if not isinstance(rating, str) or rating not in {"again", "hard", "good", "easy"}:
         return jsonify({
@@ -670,6 +667,7 @@ def review_topic_practice_card(card_id: int):
             "message": "This practice card was already reviewed. Refresh your reviews.",
         }), 409
 
+    record_activity(user_id)
     next_card = topic_practice_cards.find_one(
         {
             "user_id": user_id,
@@ -716,7 +714,7 @@ def get_role(id):
 
 @app.route("/generate-roadmap", methods=["POST"])
 def generate_roadmap():
-    data = _json_body()
+    data = json_body()
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"success": False}), 401
@@ -831,7 +829,7 @@ def get_roadmap(id):
 
 @app.route("/generate-interview", methods=["POST"])
 def generate_interview():
-    data = _json_body()
+    data = json_body()
     user_id = session.get("user_id")
     if not user_id:
         return jsonify({"success": False, "message": "Please sign in"}), 401
@@ -1003,7 +1001,7 @@ def submit_answer(session_id):
             "success": False,
             "message": "Interview is already complete",
         }), 409
-    data = _json_body()
+    data = json_body()
     question_id = data.get("question_id")
     transcript = data.get("transcript", "")
     if type(question_id) is not int or not isinstance(transcript, str):
@@ -1028,6 +1026,7 @@ def submit_answer(session_id):
         }},
     )
 
+    record_activity(session["user_id"])
     next_question_number = interview["current_question"] + 1
     update = {"current_question": next_question_number}
 
@@ -1264,7 +1263,7 @@ def past_interviews():
     user_id = session.get("user_id")
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
-    data = _json_body()
+    data = json_body()
 
     match = {
         "roadmap.user_id": user_id,
@@ -1397,7 +1396,7 @@ def stories():
         saved = star_stories.find({"user_id": user_id}).sort("_id", -1)
         return jsonify({"stories": [_story_response(story) for story in saved]})
 
-    story, error = validate_story(_json_body())
+    story, error = validate_story(json_body())
     if error:
         return jsonify({"success": False, "message": error}), 400
     document = insert_document("star_stories", {"user_id": user_id, **story})
@@ -1417,7 +1416,7 @@ def story_detail(story_id: int):
         star_stories.delete_one(query)
         return jsonify({"success": True})
 
-    story, error = validate_story(_json_body())
+    story, error = validate_story(json_body())
     if error:
         return jsonify({"success": False, "message": error}), 400
     star_stories.update_one(query, {"$set": story})

@@ -83,5 +83,19 @@ class ReplanTests(RouteTestCase):
         self.assertGreater(moved["scheduled_date"], "2000-01-01")
 
 
+class QuestionBankRouteTests(RouteTestCase):
+    def test_progress_is_private_to_each_student(self):
+        marked = self.client.put("/question-bank/hr-01", json={"status": "revisit"})
+        other = self.sign_up("classmate")
+
+        def status_of(client):
+            questions = client.get("/question-bank").get_json()["questions"]
+            return next(item["status"] for item in questions if item["id"] == "hr-01")
+
+        self.assertEqual(marked.status_code, 200)
+        self.assertEqual(status_of(self.client), "revisit")
+        self.assertIsNone(status_of(other))
+
+
 if __name__ == "__main__":
     unittest.main()
