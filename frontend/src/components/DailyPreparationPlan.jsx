@@ -147,6 +147,10 @@ function DailyPreparationPlan() {
   };
 
   const startTask = async (task) => {
+    if (task.task_type === "prep") {
+      navigate(task.link);
+      return;
+    }
     if (task.task_type !== "mock_interview") {
       navigate(`/roadmap/${task.roadmap_id}`);
       return;
@@ -184,7 +188,7 @@ function DailyPreparationPlan() {
       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
         <span>{task.roadmap_title}</span>
         <span aria-hidden="true">·</span>
-        <span>Step {task.step_number}</span>
+        <span>{task.task_type === "prep" ? "Countdown plan" : `Step ${task.step_number}`}</span>
         {task.is_overdue && (
           <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
             Carried forward
@@ -206,7 +210,7 @@ function DailyPreparationPlan() {
           disabled={savingTaskId === task.id}
           className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {task.task_type === "mock_interview" ? "Start mock interview" : "Open roadmap"}
+          {task.task_type === "mock_interview" ? "Start mock interview" : task.task_type === "prep" ? "Open" : "Open roadmap"}
           <ArrowRight size={15} />
         </button>
         {task.topic_index != null && (
@@ -221,7 +225,7 @@ function DailyPreparationPlan() {
             Practice cards
           </button>
         )}
-        {task.task_type === "study" && (
+        {task.task_type !== "mock_interview" && (
           <button
             type="button"
             onClick={() => updateTask(task, "complete")}

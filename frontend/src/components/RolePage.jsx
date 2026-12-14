@@ -155,10 +155,12 @@ function RolePage() {
       .then((data) => {
         const preferences = data?.preparation_preferences;
         if (!preferences) return;
+        // Company Prep passes the company and test date in the address.
+        const query = new URLSearchParams(window.location.search);
         setExperienceLevel(preferences.experience_level || "beginner");
-        setTargetCompany(preferences.target_company || "");
+        setTargetCompany(query.get("company") || preferences.target_company || "");
         setWeeklyHours(preferences.weekly_hours || 5);
-        const savedDate = preferences.target_date || "";
+        const savedDate = query.get("date") || preferences.target_date || "";
         setTargetDate(savedDate >= todayISO() ? savedDate : "");
       })
       .catch((err) => console.error("Could not load preparation preferences", err));

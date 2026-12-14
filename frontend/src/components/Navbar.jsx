@@ -12,6 +12,8 @@ import {
   Settings2,
   Terminal,
   Calculator,
+  Building2,
+  CalendarDays,
   FileText,
   Library,
   TrendingUp,
@@ -67,6 +69,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
   const practiceLinks = [
     { label: "Coding", path: "/coding", icon: Terminal },
     { label: "Aptitude", path: "/aptitude", icon: Calculator },
+    { label: "Company Prep", path: "/companies", icon: Building2 },
     { label: "Question Bank", path: "/questions", icon: Library },
     { label: "Resume Mock", path: "/mock", icon: FileText },
     { label: "Weak Spots", path: "/review", icon: Target },
@@ -77,6 +80,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
     { label: "Dashboard", path: "/", icon: LayoutDashboard },
     { label: "Practice", icon: Sparkles, children: practiceLinks },
     { label: "Applications", path: "/applications", icon: Briefcase },
+    { label: "Events", path: "/events", icon: CalendarDays },
     { label: "Progress", path: "/progress", icon: TrendingUp },
     { label: "History", path: "/past-interviews", icon: FolderClock },
   ];

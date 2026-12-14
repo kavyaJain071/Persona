@@ -43,6 +43,7 @@ function section({ fields, convert = {}, ...rest }) {
 }
 
 const topics = { toText: topicsToText, fromText: textToTopics };
+const commas = { toText: (list = []) => list.join(", "), fromText: commaList };
 export const lineList = { toText: (list = []) => list.join("\n"), fromText: lines };
 
 const topicHint = "One topic per line. Add languages after a colon: DSA: Java, C++, Python";
@@ -106,5 +107,34 @@ export const ADMIN_SECTIONS = [
       { key: "explanation", label: "Explanation", type: "textarea", rows: 2 },
     ],
     convert: { wrong_options: lineList },
+  }),
+  section({
+    name: "companies",
+    label: "Companies",
+    title: (item) => item.name,
+    subtitle: (item) => item.rounds.join(", "),
+    fields: [
+      { key: "name", label: "Company name" },
+      { key: "description", label: "Description", type: "textarea", rows: 2 },
+      { key: "rounds", label: "Rounds", initial: "aptitude, coding, hr", hint: "Comma separated: aptitude, coding, technical, hr" },
+      { key: "topics", label: "Coding topics to focus on", required: false, hint: "Comma separated, for example: arrays, graphs" },
+      { key: "notes", label: "Notes for students", type: "textarea", required: false, hint: "Only add what you know about the process, and say where it came from." },
+    ],
+    convert: { rounds: commas, topics: commas },
+  }),
+  section({
+    name: "events",
+    label: "Events",
+    title: (item) => item.title,
+    subtitle: (item) => `${item.date} · ${item.kind}`,
+    fields: [
+      { key: "title", label: "Title" },
+      { key: "company", label: "Company (optional)", required: false, hint: "Use the same name as a company profile to get its rounds." },
+      { key: "kind", label: "Type", type: "select", options: ["campus drive", "internship opening", "hackathon", "job fair"] },
+      { key: "date", label: "Event date", type: "date" },
+      { key: "registration_deadline", label: "Register by (optional)", type: "date", required: false },
+      { key: "link", label: "Link (optional)", type: "url", required: false },
+      { key: "description", label: "Description", type: "textarea" },
+    ],
   }),
 ];

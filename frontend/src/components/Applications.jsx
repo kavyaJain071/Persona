@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Briefcase, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { apiFetch } from "../api";
-import { formatDate } from "../utils/dates";
+import { daysUntil, formatDate } from "../utils/dates";
 
 const STATUSES = [
   { value: "saved", label: "Saved" },
@@ -32,6 +32,7 @@ export default function Applications() {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -87,6 +88,24 @@ export default function Applications() {
     }
   };
 
+  const prepare = async (application) => {
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiFetch("/prep-plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ application_id: application.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      setNotice(`Countdown plan for ${application.company} created. See Today's Preparation on the dashboard.`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (prepareError) {
+      setError(prepareError.message || "Could not create the plan.");
+    }
+  };
+
   const remove = async (application) => {
     if (!window.confirm(`Delete the ${application.company} application? This cannot be undone.`)) return;
     setError("");
@@ -139,6 +158,8 @@ export default function Applications() {
             {error}
           </p>
         )}
+
+        {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
         {draft && (
           <form onSubmit={save} className={`${cardClass} space-y-4`}>
@@ -240,6 +261,11 @@ export default function Applications() {
                         >
                           <ExternalLink size={14} /> Open listing
                         </a>
+                      )}
+                      {[item.deadline, item.interview_date].some((day) => day && daysUntil(day) >= 0) && (
+                        <button type="button" onClick={() => prepare(item)} className="text-indigo-600 dark:text-indigo-400">
+                          Prepare for this
+                        </button>
                       )}
                       <button
                         type="button"

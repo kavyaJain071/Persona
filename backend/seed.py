@@ -1,9 +1,11 @@
 from .aptitude_questions import APTITUDE_QUESTIONS
 from .coding_problems import PROBLEMS, build_tests
+from .company_types import COMPANY_TYPES
 from .database import (
     aptitude_questions,
     bank_questions,
     coding_problems,
+    companies,
     initialize_database,
     insert_document,
     roles,
@@ -170,6 +172,13 @@ def seed_content() -> None:
         document = {key: value for key, value in question.items() if key != "id"}
         aptitude_questions.update_one(
             {"_id": question["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
+    for position, company in enumerate(COMPANY_TYPES):
+        document = {key: value for key, value in company.items() if key != "id"}
+        companies.update_one(
+            {"_id": company["id"]},
             {"$setOnInsert": {**document, "position": position}},
             upsert=True,
         )

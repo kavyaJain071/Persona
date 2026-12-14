@@ -303,5 +303,40 @@ class AptitudeRouteTests(RouteTestCase):
         self.assertEqual((result["correct"], result["timed_out"]), (0, True))
 
 
+class PrepPlanRouteTests(RouteTestCase):
+    def test_a_countdown_plan_is_private_and_ticks_off_solved_problems(self):
+        target = (app_module.datetime.now(app_module.IST).date() + timedelta(days=10)).isoformat()
+        created = self.client.post("/prep-plans", json={"company_id": "type-product", "target_date": target})
+        self.assertEqual(created.status_code, 201)
+        plan_id = created.get_json()["id"]
+        tasks = self.client.get("/preparation-tasks").get_json()
+        self.assertTrue(tasks["has_roadmaps"])
+        self.assertEqual(tasks["tasks"][0]["task_type"], "prep")
+        self.assertEqual(self.client.post("/preparation-tasks/replan").status_code, 200)
+
+        coding_task = database.preparation_tasks.find_one({"problem_id": {"$exists": True}})
+        database.coding_problems.update_one({"_id": coding_task["problem_id"]}, {"$set": {
+            "samples": [{"input": "1", "output": "ok"}], "tests": [],
+        }})
+        with mock.patch("backend.runner_client.run", fake_runner):
+            self.client.post(
+                f"/coding/problems/{coding_task['problem_id']}/submit",
+                json={"language": "python", "code": "ok"},
+            )
+        plan = self.client.get("/prep-plans").get_json()["plans"][0]
+        self.assertEqual(plan["done"], 1)
+
+        other = self.sign_up("classmate")
+        self.assertEqual(other.get("/prep-plans").get_json()["plans"], [])
+        self.assertEqual(other.delete(f"/prep-plans/{plan_id}").status_code, 404)
+        self.assertEqual(self.client.delete(f"/prep-plans/{plan_id}").status_code, 200)
+        self.assertEqual(database.preparation_tasks.count_documents({}), 0)
+
+    def test_plans_need_a_future_date(self):
+        for target in ("", "2000-01-01"):
+            response = self.client.post("/prep-plans", json={"company_id": "type-startup", "target_date": target})
+            self.assertEqual(response.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

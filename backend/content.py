@@ -3,7 +3,9 @@
 Each validator takes the submitted form and returns (stored values, error).
 """
 import random
+from datetime import date
 from typing import Any
+from urllib.parse import urlsplit
 
 
 HR_ROLE = "HR and behavioral"
@@ -191,3 +193,59 @@ def validate_aptitude(data: dict) -> dict:
         "answer": options.index(correct),
         "explanation": text(data, "explanation", 1000),
     }
+
+
+PREP_ROUNDS = ("aptitude", "coding", "technical", "hr")
+EVENT_KINDS = ("campus drive", "internship opening", "hackathon", "job fair")
+
+
+def _date(data: dict, field: str, required: bool = True) -> str:
+    value = text(data, field, 10, required)
+    if not value:
+        return ""
+    try:
+        valid = date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        valid = False
+    if not valid:
+        raise Invalid(f"{field.replace('_', ' ').capitalize()} must be a valid date")
+    return value
+
+
+@validator
+def validate_company(data: dict) -> dict:
+    rounds = text_list(data, "rounds", 4, 20)
+    if not rounds or any(item not in PREP_ROUNDS for item in rounds):
+        raise Invalid(f"Rounds must be chosen from: {', '.join(PREP_ROUNDS)}")
+    return {
+        "name": text(data, "name", 80),
+        "description": text(data, "description", 600),
+        "rounds": rounds,
+        "topics": text_list(data, "topics", 15, 40),
+        "notes": text(data, "notes", 3000, required=False),
+    }
+
+
+@validator
+def validate_event(data: dict) -> dict:
+    link = text(data, "link", 500, required=False)
+    if link:
+        try:
+            parts = urlsplit(link)
+            valid = parts.scheme in ("http", "https") and bool(parts.netloc)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise Invalid("Links must start with http:// or https://")
+    values = {
+        "title": text(data, "title", 120),
+        "company": text(data, "company", 80, required=False),
+        "kind": choice(data, "kind", EVENT_KINDS),
+        "date": _date(data, "date"),
+        "registration_deadline": _date(data, "registration_deadline", required=False),
+        "link": link,
+        "description": text(data, "description", 2000),
+    }
+    if values["registration_deadline"] > values["date"]:
+        raise Invalid("The registration deadline cannot be after the event")
+    return values

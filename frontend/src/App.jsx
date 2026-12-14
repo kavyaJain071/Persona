@@ -26,6 +26,8 @@ import CodingList from './components/CodingList'
 import CodingProblem from './components/CodingProblem'
 import Aptitude from './components/Aptitude'
 import AptitudeTest from './components/AptitudeTest'
+import CompanyPrep from './components/CompanyPrep'
+import Events from './components/Events'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
@@ -127,6 +129,8 @@ function App() {
             <Route path="/coding" element={<CodingList />} />
             <Route path="/coding/:problemId" element={<CodingProblem />} />
             <Route path="/aptitude" element={<Aptitude />} />
+            <Route path="/companies" element={<CompanyPrep />} />
+            <Route path="/events" element={<Events />} />
             <Route path="/aptitude/:attemptId" element={<AptitudeTest />} />
           </Route>
           <Route path="*" element={<NotFound />} />

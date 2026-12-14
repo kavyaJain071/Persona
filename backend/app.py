@@ -7,7 +7,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
-from .features import admin, applications, aptitude, coding, mock, progress, question_bank
+from .features import admin, applications, aptitude, coding, mock, prep, progress, question_bank
 from .features.common import IST, create_interview, json_body, record_activity
 from .database import (
     find_or_404,
@@ -18,6 +18,7 @@ from .database import (
     login_attempts,
     mongo_db,
     next_id,
+    prep_plans,
     preparation_tasks,
     roadmap_progress,
     roadmaps,
@@ -68,6 +69,7 @@ app.register_blueprint(mock.blueprint)
 app.register_blueprint(admin.blueprint)
 app.register_blueprint(coding.blueprint)
 app.register_blueprint(aptitude.blueprint)
+app.register_blueprint(prep.blueprint)
 # Blueprints reach the model through these, so tests can replace it in one place.
 app.extensions["ai_available"] = lambda: generation_graph is not None
 app.extensions["generate_output"] = lambda prompt, schema: _generate_output(prompt, schema)
@@ -179,6 +181,8 @@ def _preparation_task_response(task: dict, today: date) -> dict:
         "interview_focus": task.get("interview_focus", []),
         "scheduled_date": scheduled_date,
         "is_overdue": scheduled_date < today.isoformat(),
+        "plan_id": task.get("plan_id"),
+        "link": task.get("link"),
     }
 
 
@@ -365,7 +369,7 @@ def get_preparation_tasks():
             task for task in pending_tasks
             if task["scheduled_date"] <= today.isoformat()
         ),
-        key=lambda task: (task["scheduled_date"], task["roadmap_id"], task["step_number"]),
+        key=lambda task: (task["scheduled_date"], task["roadmap_id"] or 0, task["step_number"], task["_id"]),
     )
     upcoming_tasks = [
         task for task in pending_tasks
@@ -380,12 +384,12 @@ def get_preparation_tasks():
             task for task in upcoming_tasks
             if task["scheduled_date"] == upcoming_date
         ),
-        key=lambda task: (task["roadmap_id"], task["step_number"]),
+        key=lambda task: (task["roadmap_id"] or 0, task["step_number"], task["_id"]),
     )
 
     return jsonify({
         "today": today.isoformat(),
-        "has_roadmaps": bool(user_roadmaps),
+        "has_roadmaps": bool(user_roadmaps) or bool(prep_plans.find_one({"user_id": user_id})),
         "tasks": [_preparation_task_response(task, today) for task in due_tasks],
         "upcoming_date": upcoming_date,
         "upcoming_tasks": [
@@ -423,6 +427,7 @@ def replan_preparation_tasks():
                 {"_id": task["_id"], "status": "pending"},
                 {"$set": {"scheduled_date": scheduled_date}},
             )
+    prep.replan(user_id, today)
     return jsonify({"success": True})
 
 

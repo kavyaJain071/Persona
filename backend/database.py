@@ -43,6 +43,9 @@ coding_submissions = mongo_db["coding_submissions"]
 code_runs = mongo_db["code_runs"]
 aptitude_questions = mongo_db["aptitude_questions"]
 aptitude_attempts = mongo_db["aptitude_attempts"]
+companies = mongo_db["companies"]
+events = mongo_db["events"]
+prep_plans = mongo_db["prep_plans"]
 
 
 def initialize_database() -> None:
@@ -54,6 +57,7 @@ def initialize_database() -> None:
     coding_submissions.create_index([("user_id", ASCENDING), ("problem_id", ASCENDING)])
     code_runs.create_index([("user_id", ASCENDING)])
     aptitude_attempts.create_index([("user_id", ASCENDING)])
+    prep_plans.create_index([("user_id", ASCENDING)])
     code_runs.create_index([("at", ASCENDING)], expireAfterSeconds=120)
     login_attempts.create_index([("at", ASCENDING)], expireAfterSeconds=15 * 60)
     question_progress.create_index(

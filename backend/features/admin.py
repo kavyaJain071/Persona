@@ -6,6 +6,8 @@ from ..content import (
     decode_topics,
     validate_aptitude,
     validate_bank_question,
+    validate_company,
+    validate_event,
     validate_problem,
     validate_role,
 )
@@ -13,6 +15,8 @@ from ..database import (
     aptitude_questions,
     bank_questions,
     coding_problems,
+    companies,
+    events,
     insert_document,
     next_id,
     roles,
@@ -94,6 +98,8 @@ RESOURCES = {
     ),
     "problems": Resource(coding_problems, validate_problem),
     "aptitude": Resource(aptitude_questions, validate_aptitude, to_form=_aptitude_to_form),
+    "companies": Resource(companies, validate_company),
+    "events": Resource(events, validate_event, sort="date"),
 }
 
 

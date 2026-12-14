@@ -4,7 +4,13 @@ from flask import Blueprint, abort, current_app, jsonify
 
 from .. import runner_client
 from ..coding import LANGUAGES, MAX_CODE_LENGTH, MAX_CUSTOM_INPUT, STARTERS, judge
-from ..database import code_runs, coding_problems, coding_submissions, insert_document
+from ..database import (
+    code_runs,
+    coding_problems,
+    coding_submissions,
+    insert_document,
+    preparation_tasks,
+)
 from ..prompts import build_code_review_prompt
 from ..schemas import CodeReviewOutput
 from .common import IST, json_body, record_activity, require_user
@@ -177,6 +183,12 @@ def submit_code(problem_id: str):
         "created_at": datetime.now(IST),
     })
     record_activity(user_id)
+    if verdict == "accepted":
+        # Tick off the matching task in any countdown plan.
+        preparation_tasks.update_many(
+            {"user_id": user_id, "problem_id": problem_id, "status": "pending"},
+            {"$set": {"status": "completed", "completed_at": datetime.now(IST)}},
+        )
     return jsonify({"submission": _submission_response(submission), "detail": detail})
 
 
