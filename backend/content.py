@@ -2,6 +2,7 @@
 
 Each validator takes the submitted form and returns (stored values, error).
 """
+import random
 from typing import Any
 
 
@@ -169,3 +170,24 @@ def validate_problem(data: dict) -> dict:
     if not values["topics"]:
         raise Invalid("Add at least one topic")
     return values
+
+
+APTITUDE_CATEGORIES = ("quantitative", "logical", "verbal")
+
+
+@validator
+def validate_aptitude(data: dict) -> dict:
+    correct = text(data, "correct_option", 200)
+    wrong = text_list(data, "wrong_options", 3)
+    if len(wrong) != 3 or len({correct, *wrong}) != 4:
+        raise Invalid("Give three wrong options, all different from the correct one")
+    question = text(data, "question", 600)
+    options = [correct, *wrong]
+    random.Random(question).shuffle(options)
+    return {
+        "category": choice(data, "category", APTITUDE_CATEGORIES),
+        "question": question,
+        "options": options,
+        "answer": options.index(correct),
+        "explanation": text(data, "explanation", 1000),
+    }

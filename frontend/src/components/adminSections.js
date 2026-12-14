@@ -93,4 +93,18 @@ export const ADMIN_SECTIONS = [
     ],
     convert: { topics: lineList },
   }),
+  section({
+    name: "aptitude",
+    label: "Aptitude",
+    title: (item) => item.question,
+    subtitle: (item) => item.category,
+    fields: [
+      { key: "category", label: "Category", type: "select", options: ["quantitative", "logical", "verbal"] },
+      { key: "question", label: "Question", type: "textarea", rows: 3 },
+      { key: "correct_option", label: "Correct option" },
+      { key: "wrong_options", label: "Three wrong options (one per line)", type: "textarea", rows: 3 },
+      { key: "explanation", label: "Explanation", type: "textarea", rows: 2 },
+    ],
+    convert: { wrong_options: lineList },
+  }),
 ];

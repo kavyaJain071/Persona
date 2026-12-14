@@ -11,6 +11,7 @@ import {
   Briefcase,
   Settings2,
   Terminal,
+  Calculator,
   FileText,
   Library,
   TrendingUp,
@@ -65,6 +66,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
 
   const practiceLinks = [
     { label: "Coding", path: "/coding", icon: Terminal },
+    { label: "Aptitude", path: "/aptitude", icon: Calculator },
     { label: "Question Bank", path: "/questions", icon: Library },
     { label: "Resume Mock", path: "/mock", icon: FileText },
     { label: "Weak Spots", path: "/review", icon: Target },

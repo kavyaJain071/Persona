@@ -1,5 +1,7 @@
+from .aptitude_questions import APTITUDE_QUESTIONS
 from .coding_problems import PROBLEMS, build_tests
 from .database import (
+    aptitude_questions,
     bank_questions,
     coding_problems,
     initialize_database,
@@ -164,6 +166,13 @@ def seed_content() -> None:
             "tests": build_tests(problem),
             "position": position,
         })
+    for position, question in enumerate(APTITUDE_QUESTIONS):
+        document = {key: value for key, value in question.items() if key != "id"}
+        aptitude_questions.update_one(
+            {"_id": question["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
 
 
 if __name__ == "__main__":

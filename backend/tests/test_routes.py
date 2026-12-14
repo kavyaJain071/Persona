@@ -4,6 +4,7 @@ Skipped when MongoDB is not reachable. Run them inside the Compose API container
 """
 import os
 import unittest
+from datetime import timedelta
 from unittest import mock
 
 TEST_DATABASE = "persona_route_tests"
@@ -268,6 +269,38 @@ class CodingRouteTests(RouteTestCase):
         codes = [self.client.post("/coding/problems/array-sum/run", json=body).status_code for _ in range(11)]
 
         self.assertEqual(codes, [200] * 10 + [429])
+
+
+class AptitudeRouteTests(RouteTestCase):
+    def test_answers_stay_hidden_until_submitted(self):
+        attempt_id = self.client.post("/aptitude", json={"category": "logical"}).get_json()["id"]
+        url = f"/aptitude/{attempt_id}"
+        open_test = self.client.get(url).get_json()
+        self.assertEqual(open_test["total"], 20)
+        self.assertNotIn("answer", open_test["questions"][0])
+
+        stored = database.aptitude_attempts.find_one()["questions"]
+        answers = {item["_id"]: item["answer"] for item in stored[:5]}
+        other = self.sign_up("classmate")
+        self.assertEqual(other.get(url).status_code, 404)
+        self.assertEqual(other.post(f"{url}/submit", json={"answers": answers}).status_code, 404)
+
+        result = self.client.post(f"{url}/submit", json={"answers": answers}).get_json()
+        self.assertEqual(result["correct"], 5)
+        again = self.client.post(f"{url}/submit", json={"answers": {}}).get_json()
+        self.assertEqual(again["correct"], 5)
+        self.assertEqual(self.client.get("/progress").get_json()["aptitude"], {"tests": 1, "average": 25})
+
+    def test_late_answers_do_not_count(self):
+        attempt_id = self.client.post("/aptitude", json={"category": "verbal"}).get_json()["id"]
+        attempt = database.aptitude_attempts.find_one()
+        database.aptitude_attempts.update_one(
+            {"_id": attempt_id}, {"$set": {"started_at": attempt["started_at"] - timedelta(hours=1)}}
+        )
+        answers = {item["_id"]: item["answer"] for item in attempt["questions"]}
+        result = self.client.post(f"/aptitude/{attempt_id}/submit", json={"answers": answers}).get_json()
+
+        self.assertEqual((result["correct"], result["timed_out"]), (0, True))
 
 
 if __name__ == "__main__":

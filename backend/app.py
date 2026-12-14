@@ -7,7 +7,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
-from .features import admin, applications, coding, mock, progress, question_bank
+from .features import admin, applications, aptitude, coding, mock, progress, question_bank
 from .features.common import IST, create_interview, json_body, record_activity
 from .database import (
     find_or_404,
@@ -67,6 +67,7 @@ app.register_blueprint(progress.blueprint)
 app.register_blueprint(mock.blueprint)
 app.register_blueprint(admin.blueprint)
 app.register_blueprint(coding.blueprint)
+app.register_blueprint(aptitude.blueprint)
 # Blueprints reach the model through these, so tests can replace it in one place.
 app.extensions["ai_available"] = lambda: generation_graph is not None
 app.extensions["generate_output"] = lambda prompt, schema: _generate_output(prompt, schema)

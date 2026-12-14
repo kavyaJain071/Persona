@@ -4,16 +4,25 @@ from flask import Blueprint, jsonify
 
 from ..database import (
     activity_days,
+    aptitude_attempts,
     coding_submissions,
     interview_questions,
     interview_sessions,
     roadmaps,
     roles,
 )
-from ..progress import streaks, summarize
+from ..progress import average, streaks, summarize
 from .common import IST, require_user
 
 blueprint = Blueprint("progress", __name__)
+
+
+def _aptitude_summary(user_id: int) -> dict:
+    percentages = [
+        100 * item["correct"] / len(item["questions"])
+        for item in aptitude_attempts.find({"user_id": user_id, "submitted_at": {"$ne": None}})
+    ]
+    return {"tests": len(percentages), "average": average(percentages)}
 
 
 @blueprint.route("/progress")
@@ -43,6 +52,7 @@ def progress():
     return jsonify({
         **summarize(scored, questions),
         "streak": streaks(days, datetime.now(IST).date()),
+        "aptitude": _aptitude_summary(user_id),
         "problems_solved": len(coding_submissions.distinct(
             "problem_id", {"user_id": user_id, "verdict": "accepted"}
         )),

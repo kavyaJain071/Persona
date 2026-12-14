@@ -4,11 +4,19 @@ from flask import Blueprint, abort, jsonify
 from ..content import (
     HR_ROLE,
     decode_topics,
+    validate_aptitude,
     validate_bank_question,
     validate_problem,
     validate_role,
 )
-from ..database import bank_questions, coding_problems, insert_document, next_id, roles
+from ..database import (
+    aptitude_questions,
+    bank_questions,
+    coding_problems,
+    insert_document,
+    next_id,
+    roles,
+)
 from .common import json_body, require_admin
 
 blueprint = Blueprint("admin", __name__)
@@ -45,6 +53,15 @@ def _check_bank_question(values: dict, current: dict | None) -> str | None:
     return None
 
 
+def _aptitude_to_form(question: dict) -> dict:
+    options = question["options"]
+    return {
+        **question,
+        "correct_option": options[question["answer"]],
+        "wrong_options": [item for index, item in enumerate(options) if index != question["answer"]],
+    }
+
+
 class Resource:
     def __init__(self, collection, validate, *, integer_ids=False, check=None,
                  saved=None, to_form=None, options=None, sort="position"):
@@ -76,6 +93,7 @@ RESOURCES = {
         options=lambda: {"role": [HR_ROLE, *_role_titles()]},
     ),
     "problems": Resource(coding_problems, validate_problem),
+    "aptitude": Resource(aptitude_questions, validate_aptitude, to_form=_aptitude_to_form),
 }
 
 
