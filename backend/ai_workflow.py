@@ -18,7 +18,7 @@ def create_generation_graph(api_key: str):
         temperature=1.0,
         # Stay inside the 180 s limit of Gunicorn and Nginx.
         timeout=60,
-        max_retries=1,
+        max_retries=3,
     )
 
     def generate_structured_response(
