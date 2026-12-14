@@ -93,9 +93,26 @@ def _remove_sandbox_files() -> None:
                     pass
 
 
+def stop_processes() -> None:
+    """Kill everything the program left running and collect the dead processes.
+
+    As the container's first process, the server inherits orphans. Until it
+    collects them they count against the process limit and block later runs.
+    """
+    _as_sandbox_user(lambda: os.kill(-1, signal.SIGKILL))
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid == 0:
+            time.sleep(0.01)
+
+
 def clean_up() -> None:
     """Stop every process the program left behind and delete its files."""
-    _as_sandbox_user(lambda: os.kill(-1, signal.SIGKILL))
+    stop_processes()
     _as_sandbox_user(_remove_sandbox_files)
 
 
@@ -170,7 +187,7 @@ def run_request(request: dict) -> dict:
                 results.append({"status": "time_limit", "stdout": "", "stderr": "", "seconds": 0})
                 break
             results.append(execute(language["run"], folder, item, seconds))
-            _as_sandbox_user(lambda: os.kill(-1, signal.SIGKILL))
+            stop_processes()
             if results[-1]["status"] != "ok" and request.get("stop_on_failure"):
                 break
         return {"results": results}

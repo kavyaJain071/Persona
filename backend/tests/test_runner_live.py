@@ -40,7 +40,10 @@ class SandboxTests(unittest.TestCase):
         self.run_one("python", "a = []\nwhile True: a.append(bytearray(10**7))", time_limit=3)
         self.run_one("python", "import os\nwhile True:\n try: os.fork()\n except OSError: pass", time_limit=1)
 
-        self.assertEqual(self.run_one("python", "print(1)")["status"], "ok")
+        # Java needs many threads, so it fails if dead processes were left behind.
+        java = "public class Main { public static void main(String[] a) { System.out.println(1); } }"
+        result = self.run_one("java", java)
+        self.assertEqual(result["status"], "ok", result["stderr"])
 
     def test_no_network_and_nowhere_to_write_outside_temp(self):
         probe = (
