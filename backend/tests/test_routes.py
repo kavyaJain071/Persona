@@ -110,5 +110,14 @@ class ApplicationRouteTests(RouteTestCase):
         self.assertEqual(self.client.delete(url).status_code, 200)
 
 
+class ProgressRouteTests(RouteTestCase):
+    def test_practice_starts_a_streak_for_that_student_only(self):
+        self.client.put("/question-bank/hr-01", json={"status": "confident"})
+        other = self.sign_up("classmate")
+
+        self.assertEqual(self.client.get("/progress").get_json()["streak"]["current"], 1)
+        self.assertEqual(other.get("/progress").get_json()["streak"]["current"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

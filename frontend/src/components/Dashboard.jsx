@@ -5,6 +5,7 @@ import RoadmapCard from "./RoadmapCard";
 import DailyPreparationPlan from "./DailyPreparationPlan";
 import TopicReviewSummary from "./TopicReviewSummary";
 import ComingUp from "./ComingUp";
+import StreakBadge from "./StreakBadge";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import {
@@ -111,6 +112,8 @@ function Dashboard() {
               >
                 <History size={16} /> Past Interviews
               </button>
+
+              <StreakBadge />
             </div>
           </div>
         </div>
