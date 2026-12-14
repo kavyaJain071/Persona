@@ -100,7 +100,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
   return (
     <nav className="fixed top-0 left-0 w-full z-50 flex items-center justify-between px-6 md:px-10 py-3.5 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 transition-colors duration-200">
       {/* Brand */}
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-4 xl:gap-8">
         <div
           onClick={() => navigate("/")}
           className="flex items-center gap-2.5 cursor-pointer group select-none"
@@ -111,7 +111,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
           <span className="text-xl font-bold bg-gradient-to-r from-slate-900 via-indigo-900 to-slate-700 dark:from-white dark:via-indigo-200 dark:to-slate-300 bg-clip-text text-transparent">
             Persona
           </span>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
+          <span className="text-[10px] lg:hidden xl:inline uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
             AI Prep
           </span>
         </div>
@@ -136,7 +136,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
                   onClick={() => setPracticeOpen((open) => !open)}
                   className={linkClass(children.some((child) => child.path === location.pathname))}
                 >
-                  <Icon size={16} />
+                  <Icon size={16} className="hidden xl:block" />
                   <span>{label}</span>
                   <ChevronDown size={14} />
                 </button>
@@ -157,7 +157,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
               </div>
             ) : (
               <Link key={path} to={path} className={linkClass(location.pathname === path)}>
-                <Icon size={16} />
+                <Icon size={16} className="hidden xl:block" />
                 <span>{label}</span>
               </Link>
             ),
@@ -191,7 +191,7 @@ function Navbar({ isLoggingOut, setIsLoggingOut }) {
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-indigo-700 flex items-center justify-center text-white text-sm font-bold shadow-sm">
               {firstLetter}
             </div>
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[100px] truncate hidden sm:inline">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[100px] truncate hidden sm:inline lg:hidden xl:inline">
               {userName || "Account"}
             </span>
             <ChevronDown size={14} className="text-slate-400" />
