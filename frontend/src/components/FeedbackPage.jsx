@@ -76,6 +76,11 @@ export default function FeedbackPage() {
   const [incomplete, setIncomplete] = useState(false);
 
   const handleStartInterview = async () => {
+    // Resume mocks are not stored as text, so a new one starts from the form.
+    if (!feedback.roadmap_id) {
+      navigate("/mock");
+      return;
+    }
     setLoading(true);
 
     try {

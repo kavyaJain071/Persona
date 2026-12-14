@@ -20,6 +20,7 @@ import NotFound from './components/NotFound'
 import QuestionBank from './components/QuestionBank'
 import Applications from './components/Applications'
 import Progress from './components/Progress'
+import ResumeMock from './components/ResumeMock'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
@@ -114,6 +115,7 @@ function App() {
             <Route path="/questions" element={<QuestionBank />} />
             <Route path="/applications" element={<Applications />} />
             <Route path="/progress" element={<Progress />} />
+            <Route path="/mock" element={<ResumeMock />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

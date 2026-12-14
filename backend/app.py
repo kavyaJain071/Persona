@@ -7,8 +7,8 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
-from .features import applications, progress, question_bank
-from .features.common import IST, json_body, record_activity
+from .features import applications, mock, progress, question_bank
+from .features.common import IST, create_interview, json_body, record_activity
 from .database import (
     find_or_404,
     initialize_database,
@@ -63,6 +63,10 @@ generation_graph = create_generation_graph(API_KEY) if API_KEY else None
 app.register_blueprint(question_bank.blueprint)
 app.register_blueprint(applications.blueprint)
 app.register_blueprint(progress.blueprint)
+app.register_blueprint(mock.blueprint)
+# Blueprints reach the model through these, so tests can replace it in one place.
+app.extensions["ai_available"] = lambda: generation_graph is not None
+app.extensions["generate_output"] = lambda prompt, schema: _generate_output(prompt, schema)
 
 
 @app.errorhandler(HTTPException)
@@ -101,6 +105,11 @@ def _owned_interview(session_id: int) -> tuple[dict, dict]:
     interview = interview_sessions.find_one({"_id": session_id})
     if interview is None:
         return abort(404)
+    # Resume/job mocks have an owner of their own and no roadmap.
+    if interview.get("roadmap_id") is None:
+        if interview.get("user_id") != user_id:
+            return abort(404)
+        return interview, None
     roadmap = roadmaps.find_one({
         "_id": interview["roadmap_id"],
         "user_id": user_id,
@@ -899,47 +908,13 @@ def generate_interview():
             "message": "Could not generate interview questions. Please try again.",
         }), 500
 
-    interview = insert_document("interview_sessions", {
-        "roadmap_id": roadmap_id,
-        "step_number": step_number,
-        "current_question": 1,
-        "total_questions": 10,
-        "started_at": datetime.now(IST),
-        "completed_at": None,
-        "technical_score": None,
-        "communication_score": None,
-        "speech_score": None,
-        "overall_score": None,
-        "feedback_generated": False,
-        "strengths": None,
-        "weaknesses": None,
-        "recommendations": None,
-        "passed": False,
-    })
-
-    for question in generated["questions"]:
-        insert_document("interview_questions", {
-            "session_id": interview["_id"],
-            "question_order": question["order"],
-            "question_type": question["question_type"],
-            "difficulty_level": question["difficulty"],
-            "question": question["question"],
-            "thinking_time": question["thinking_time"],
-            "time_limit": question["time_limit"],
-            "reference_answer": question["reference_answer"],
-            "evaluation_dimensions": question["evaluation_dimensions"],
-            "expected_answer_points": question["expected_answer_points"],
-            "transcript": None,
-            "technical_score": None,
-            "communication_score": None,
-            "speech_score": None,
-            "feedback": None,
-            "answered": False,
-        })
-
+    session_id = create_interview(
+        {"roadmap_id": roadmap_id, "step_number": step_number},
+        generated["questions"],
+    )
     return jsonify({
         "success": True,
-        "session_id": interview["_id"],
+        "session_id": session_id,
     })
 
 
@@ -1127,6 +1102,28 @@ def _cached_feedback_response(
     }
 
 
+def _complete_mock_task(roadmap: dict, step_number: int, completed_at: datetime) -> None:
+    role = roles.find_one({"_id": roadmap["role_id"]})
+    _ensure_preparation_tasks(
+        roadmap,
+        role.get("title", "Interview preparation") if role else "Interview preparation",
+        completed_at.date(),
+    )
+    preparation_tasks.update_one(
+        {
+            "user_id": roadmap["user_id"],
+            "roadmap_id": roadmap["_id"],
+            "step_number": step_number,
+            "task_type": "mock_interview",
+            "status": "pending",
+        },
+        {"$set": {
+            "status": "completed",
+            "completed_at": completed_at,
+        }},
+    )
+
+
 @app.route("/interview/<int:session_id>/feedback", methods=["GET"])
 def interview_feedback(session_id):
     interview, roadmap = _owned_interview(session_id)
@@ -1137,11 +1134,6 @@ def interview_feedback(session_id):
             "message": "Finish the interview to see its feedback.",
             "incomplete": True,
         }), 409
-
-    progress = roadmap_progress.find_one({
-        "roadmap_id": roadmap["_id"],
-        "step_number": interview["step_number"],
-    })
 
     if generation_graph is None and not interview.get("feedback_generated"):
         return jsonify({
@@ -1178,29 +1170,31 @@ def interview_feedback(session_id):
         )
 
     overall = feedback["overall"]
-    roadmap_step = next(
-        (
-            step
-            for step in roadmap["roadmap_json"]["roadmap"]
-            if step["step_number"] == interview["step_number"]
-        ),
-        None,
-    )
-    if roadmap_step is None:
-        return jsonify({
-            "success": False,
-            "message": "The roadmap step for this interview no longer exists",
-        }), 409
-    overall["passed"] = overall["overall_score"] >= roadmap_step["passing_score"]
-    if overall["passed"]:
-        roadmaps.update_one(
-            {"_id": roadmap["_id"]},
-            {"$max": {"current_step": interview["step_number"] + 1}},
+    passing_score = interview.get("passing_score")
+    if roadmap is not None:
+        roadmap_step = next(
+            (
+                step
+                for step in roadmap["roadmap_json"]["roadmap"]
+                if step["step_number"] == interview["step_number"]
+            ),
+            None,
         )
-
-    if progress:
+        if roadmap_step is None:
+            return jsonify({
+                "success": False,
+                "message": "The roadmap step for this interview no longer exists",
+            }), 409
+        passing_score = roadmap_step["passing_score"]
+    overall["passed"] = overall["overall_score"] >= passing_score
+    if roadmap is not None:
+        if overall["passed"]:
+            roadmaps.update_one(
+                {"_id": roadmap["_id"]},
+                {"$max": {"current_step": interview["step_number"] + 1}},
+            )
         roadmap_progress.update_one(
-            {"_id": progress["_id"]},
+            {"roadmap_id": roadmap["_id"], "step_number": interview["step_number"]},
             {"$set": {"progress_info": overall["summary"]}},
         )
 
@@ -1220,25 +1214,8 @@ def interview_feedback(session_id):
             "completed_at": completed_at,
         }},
     )
-    role = roles.find_one({"_id": roadmap["role_id"]})
-    _ensure_preparation_tasks(
-        roadmap,
-        role.get("title", "Interview preparation") if role else "Interview preparation",
-        completed_at.date(),
-    )
-    preparation_tasks.update_one(
-        {
-            "user_id": roadmap["user_id"],
-            "roadmap_id": roadmap["_id"],
-            "step_number": interview["step_number"],
-            "task_type": "mock_interview",
-            "status": "pending",
-        },
-        {"$set": {
-            "status": "completed",
-            "completed_at": completed_at,
-        }},
-    )
+    if roadmap is not None:
+        _complete_mock_task(roadmap, interview["step_number"], completed_at)
 
     return jsonify({
         "success": True,
@@ -1268,7 +1245,7 @@ def past_interviews():
     data = json_body()
 
     match = {
-        "roadmap.user_id": user_id,
+        "$or": [{"roadmap.user_id": user_id}, {"user_id": user_id}],
         "completed_at": {"$ne": None},
     }
     roadmap_id = data.get("roadmap_id", -1)
@@ -1291,7 +1268,7 @@ def past_interviews():
                 "as": "roadmap",
             },
         },
-        {"$unwind": "$roadmap"},
+        {"$unwind": {"path": "$roadmap", "preserveNullAndEmptyArrays": True}},
         {"$match": match},
         {
             "$lookup": {
@@ -1301,13 +1278,14 @@ def past_interviews():
                 "as": "role",
             },
         },
-        {"$unwind": "$role"},
+        {"$unwind": {"path": "$role", "preserveNullAndEmptyArrays": True}},
         {"$sort": {"started_at": -1}},
         {
             "$project": {
                 "_id": 1,
                 "roadmap_id": 1,
                 "roadmap_title": "$role.title",
+                "title": 1,
                 "step_number": 1,
                 "overall_score": 1,
                 "technical_score": 1,
@@ -1325,7 +1303,7 @@ def past_interviews():
             {
                 "id": item["_id"],
                 "roadmap_id": item["roadmap_id"],
-                "roadmap_title": item.get("roadmap_title"),
+                "roadmap_title": item.get("roadmap_title") or item.get("title"),
                 "step_number": item["step_number"],
                 "overall_score": item.get("overall_score"),
                 "technical_score": item.get("technical_score"),
@@ -1357,7 +1335,7 @@ def review_questions():
     interviews = {
         interview["_id"]: interview
         for interview in interview_sessions.find({
-            "roadmap_id": {"$in": list(roadmap_roles)},
+            "$or": [{"roadmap_id": {"$in": list(roadmap_roles)}}, {"user_id": user_id}],
             "feedback_generated": True,
         })
     }
@@ -1372,8 +1350,8 @@ def review_questions():
         result.append({
             "id": question["_id"],
             "session_id": interview["_id"],
-            "roadmap_title": role_titles.get(
-                roadmap_roles[interview["roadmap_id"]], "Interview preparation"
+            "roadmap_title": interview.get("title") or role_titles.get(
+                roadmap_roles.get(interview["roadmap_id"]), "Interview preparation"
             ),
             "step_number": interview["step_number"],
             **_feedback_question_response(question),

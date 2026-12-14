@@ -119,5 +119,63 @@ class ProgressRouteTests(RouteTestCase):
         self.assertEqual(other.get("/progress").get_json()["streak"]["current"], 0)
 
 
+def fake_model(prompt, output_schema):
+    if output_schema.__name__ == "InterviewQuestionsOutput":
+        return {"questions": [
+            {
+                "order": order, "question_type": "technical", "difficulty": "easy",
+                "question": f"Question {order}", "thinking_time": 10, "time_limit": 60,
+                "reference_answer": "Answer", "evaluation_dimensions": [],
+                "expected_answer_points": ["Point"],
+            }
+            for order in range(1, 11)
+        ]}
+    score = {"technical_score": 40, "communication_score": 70, "speech_score": 70}
+    return {
+        "questions": [{"question_order": order, "feedback": "ok", **score} for order in range(1, 11)],
+        "overall": {
+            **score, "overall_score": 65, "passed": False, "summary": "s",
+            "strengths": ["a"], "weaknesses": ["b"], "recommendations": ["c"],
+        },
+    }
+
+
+class MockInterviewRouteTests(RouteTestCase):
+    def setUp(self):
+        super().setUp()
+        for name, value in (("generation_graph", object()), ("_generate_output", fake_model)):
+            patcher = mock.patch.object(app_module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_mock_interview_from_start_to_report(self):
+        resume = "Built a chat application with React and Flask during my course."
+        created = self.client.post("/mock-interview", json={"resume": resume})
+        self.assertEqual(created.status_code, 201)
+        url = f"/interview/{created.get_json()['session_id']}"
+        other = self.sign_up("classmate")
+        self.assertEqual(other.get(f"{url}/feedback").status_code, 404)
+
+        for question in self.client.get(f"/fetch_interview/{url.split('/')[-1]}").get_json()["questions"]:
+            self.client.post(f"{url}/answer", json={"question_id": question["id"], "transcript": "a"})
+        report = self.client.get(f"{url}/feedback").get_json()
+
+        self.assertTrue(report["passed"])
+        self.assertIsNone(report["roadmap_id"])
+        history = self.client.post("/past-interviews", json={}).get_json()["past_interviews"]
+        self.assertEqual(history[0]["roadmap_title"], "Resume mock")
+        self.assertEqual(other.post("/past-interviews", json={}).get_json()["past_interviews"], [])
+        weak = self.client.get("/review-questions").get_json()["questions"]
+        self.assertEqual(len(weak), 10)
+        self.assertEqual(self.client.get("/progress").get_json()["interview_count"], 1)
+        stored = database.interview_sessions.find_one()
+        self.assertNotIn(resume, str(stored))
+
+    def test_rejects_empty_and_oversized_input(self):
+        self.assertEqual(self.client.post("/mock-interview", json={}).status_code, 400)
+        response = self.client.post("/mock-interview", json={"resume": "x" * 8001})
+        self.assertEqual(response.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

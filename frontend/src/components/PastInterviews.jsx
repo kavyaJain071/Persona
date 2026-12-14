@@ -206,7 +206,7 @@ export default function PastInterviews() {
                     </div>
 
                     <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {interview.roadmap_title ? `${interview.roadmap_title} Round` : `Session #${interview.id}`}
+                      {interview.step_number > 0 ? `${interview.roadmap_title} Round` : "Tailored mock interview"}
                     </h2>
                   </div>
 
