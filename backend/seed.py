@@ -139,6 +139,51 @@ ROLES = (
             "Behavioral/HR:"
         ),
     },
+    {
+        "title": "Data Analyst",
+        "description": (
+            "Prepare for analyst interviews across SQL, spreadsheets, statistics, dashboards, and explaining findings to non-technical people."
+        ),
+        "icon": "Database",
+        "beginner_topics": "SQL Basics:|Spreadsheets:|Statistics:|Python Basics:Python",
+        "individual_topics": "Advanced SQL:|Data Cleaning:Python|Data Visualization:|Business Metrics:|Case Studies:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "QA / Test Engineer",
+        "description": (
+            "Practise test design, automation, API testing, bug reporting, and the basics of how software is built and released."
+        ),
+        "icon": "Bot",
+        "beginner_topics": "Testing Basics:|Programming Basics:Java,Python,JavaScript|SQL Basics:|HTTP and APIs:",
+        "individual_topics": "Test Design:|Automation:Java,Python,JavaScript|API Testing:|CI/CD:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "DevOps / Cloud Engineer",
+        "description": (
+            "Get ready for questions on Linux, networking, containers, cloud services, deployment pipelines, and incident handling."
+        ),
+        "icon": "Code2",
+        "beginner_topics": "Linux Basics:|Computer Networks Basics:|Scripting:Bash,Python|Git:",
+        "individual_topics": "Containers:|CI/CD:|Cloud Services:|Infrastructure as Code:|Monitoring:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "Mobile App Developer",
+        "description": (
+            "Prepare for Android, iOS, and cross-platform interviews: app lifecycle, UI, data storage, networking, and performance."
+        ),
+        "icon": "Monitor",
+        "beginner_topics": "Programming Basics:Kotlin,Swift,Dart,JavaScript|OOP:Kotlin,Swift,Dart|Data Structures:Java,Kotlin|HTTP and APIs:",
+        "individual_topics": "Android:Kotlin,Java|iOS:Swift|Cross-platform:Dart,JavaScript|App Architecture:|Performance:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "Cybersecurity Analyst",
+        "description": (
+            "Study networking, common web vulnerabilities, cryptography basics, access control, and how to respond to incidents defensively."
+        ),
+        "icon": "Bot",
+        "beginner_topics": "Computer Networks Basics:|Operating Systems Basics:|Linux Basics:|Programming Basics:Python",
+        "individual_topics": "Web Security:|Cryptography:|Identity and Access:|Incident Response:|Security Monitoring:|Projects:|Behavioral/HR:",
+    },
 )
 
 

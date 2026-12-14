@@ -67,6 +67,12 @@ docker compose exec -T api python -m unittest discover -s backend/tests
 5. Topic practice cards are generated once per (roadmap, step, topic) and rescheduled by `topic_practice.py`.
 6. Practice actions call `record_activity`, which feeds the streak on the Progress page.
 
+**Managed content.** Roles, question bank, coding problems, aptitude questions, companies and events live in MongoDB and are edited at `/admin` (`features/admin.py`, one `Resource` per kind, validators in `content.py`; form fields in `components/adminSections.js`). `seed.py` only inserts missing entries from the `*_questions.py`, `coding_problems.py` and `company_types.py` modules, so editing those does not change an existing database. Entries are hidden (`active: false`), never deleted. Admin rights come only from `python -m backend.make_admin <username>`.
+
+**Code execution.** Submitted code runs only in the `runner` service (`runner/server.py`), reached over a Unix socket (`runner_client.py`, `RUNNER_SOCKET`). It has no network and never receives expected outputs. Never run student code anywhere else. `test_runner_live.py` tests the sandbox and is skipped when it is absent. Built-in problems compute hidden expected outputs from their reference solver at seed time.
+
+**Countdown plans** (`features/prep.py`, `prep_plan.py`) create `preparation_tasks` with `roadmap_id: null`, `plan_id` and `task_type: "prep"`.
+
 "Today" is computed in `Asia/Kolkata` (`IST` in `app.py`).
 
 **Roles** come from `seed.py`, which only inserts missing titles (editing an existing role there does not update the database). Topics are encoded as `"Topic:Lang1,Lang2|Topic:"` strings and parsed in `RolePage.jsx`.

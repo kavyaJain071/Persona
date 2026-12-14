@@ -10,6 +10,11 @@ SEEDED_ROLES = {
     "Backend Developer",
     "Data Scientist",
     "Machine Learning Engineer",
+    "Data Analyst",
+    "QA / Test Engineer",
+    "DevOps / Cloud Engineer",
+    "Mobile App Developer",
+    "Cybersecurity Analyst",
 }
 
 

@@ -68,6 +68,12 @@ Run backend schema tests from the repository root:
   schedule based on how well the student recalled each answer.
 - Roadmap progress, average completed-interview scores and a countdown to the
   target interview date on the dashboard.
+- Coding practice: 36 problems checked against real test cases in Python,
+  JavaScript, Java or C++, with an optional AI review.
+- Aptitude tests: timed quantitative, logical and verbal tests with explanations.
+- Company Prep and Events: dated countdown plans for a company, an event or an
+  application. No AI key needed.
+- Admin panel for roles, questions, problems, companies and events.
 - A built-in question bank (HR and five roles) with model answers and progress
   marks. No AI key needed.
 - Application tracker: status, deadlines and interview dates, with the next two
@@ -91,3 +97,24 @@ local Python environment where that file and the target MongoDB are available:
 ```powershell
 .venv\Scripts\python.exe -m backend.migrate_sqlite_to_mongo
 ```
+
+## Admin access
+
+Register on the site, then grant admin rights from the server:
+
+```powershell
+docker compose exec api python -m backend.make_admin your-username
+```
+
+The Admin page then appears in the account menu.
+
+## Running students' code
+
+The `runner` service compiles and runs submitted code with no network, a
+read-only filesystem, an unprivileged user and limits on time, memory and
+processes. It works only with Docker Compose; without it, coding practice can
+be read but not run.
+
+This is suitable for your own machine or a college group. Before putting it on
+the public internet, run it under stronger isolation such as gVisor or on a
+separate virtual machine.
