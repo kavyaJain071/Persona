@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { apiFetch } from "../api";
+import { todayISO } from "../utils/dates";
 
 function RolePage() {
   const navigate = useNavigate();
@@ -154,10 +155,13 @@ function RolePage() {
       .then((data) => {
         const preferences = data?.preparation_preferences;
         if (!preferences) return;
+        // Company Prep passes the company and test date in the address.
+        const query = new URLSearchParams(window.location.search);
         setExperienceLevel(preferences.experience_level || "beginner");
-        setTargetCompany(preferences.target_company || "");
+        setTargetCompany(query.get("company") || preferences.target_company || "");
         setWeeklyHours(preferences.weekly_hours || 5);
-        setTargetDate(preferences.target_date || "");
+        const savedDate = query.get("date") || preferences.target_date || "";
+        setTargetDate(savedDate >= todayISO() ? savedDate : "");
       })
       .catch((err) => console.error("Could not load preparation preferences", err));
 
@@ -280,7 +284,9 @@ function RolePage() {
               const Icon = m.icon;
               const isSelected = mode === m.id;
               return (
-                <div
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
                   key={m.id}
                   onClick={() => {
                     setMode(m.id);
@@ -296,7 +302,7 @@ function RolePage() {
                       }));
                     }
                   }}
-                  className={`cursor-pointer rounded-2xl p-5 border transition-all duration-200 flex flex-col justify-between ${
+                  className={`text-left cursor-pointer rounded-2xl p-5 border transition-all duration-200 flex flex-col justify-between ${
                     isSelected
                       ? "border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 ring-2 ring-indigo-500/20 shadow-md"
                       : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/40 dark:bg-slate-800/40"
@@ -331,7 +337,7 @@ function RolePage() {
                       {isSelected ? "Selected" : "Select"}
                     </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -551,6 +557,7 @@ function RolePage() {
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Target interview date (optional)</span>
               <input
                 type="date"
+                min={todayISO()}
                 value={targetDate}
                 onChange={(event) => setTargetDate(event.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"

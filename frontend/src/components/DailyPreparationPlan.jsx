@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { apiFetch } from "../api";
+import { formatDate } from "../utils/dates";
 
 async function fetchPreparationTasks() {
   const response = await apiFetch("/preparation-tasks");
@@ -131,7 +132,25 @@ function DailyPreparationPlan() {
     }
   };
 
+  const replan = async () => {
+    setSavingTaskId("replan");
+    setError("");
+    try {
+      const response = await apiFetch("/preparation-tasks/replan", { method: "POST" });
+      if (!response.ok) throw new Error("Could not replan your tasks.");
+      await loadTasks();
+    } catch (replanError) {
+      setError(replanError.message || "Could not replan your tasks.");
+    } finally {
+      setSavingTaskId(null);
+    }
+  };
+
   const startTask = async (task) => {
+    if (task.task_type === "prep") {
+      navigate(task.link);
+      return;
+    }
     if (task.task_type !== "mock_interview") {
       navigate(`/roadmap/${task.roadmap_id}`);
       return;
@@ -169,7 +188,7 @@ function DailyPreparationPlan() {
       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
         <span>{task.roadmap_title}</span>
         <span aria-hidden="true">·</span>
-        <span>Step {task.step_number}</span>
+        <span>{task.task_type === "prep" ? "Countdown plan" : `Step ${task.step_number}`}</span>
         {task.is_overdue && (
           <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
             Carried forward
@@ -191,10 +210,22 @@ function DailyPreparationPlan() {
           disabled={savingTaskId === task.id}
           className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {task.task_type === "mock_interview" ? "Start mock interview" : "Open roadmap"}
+          {task.task_type === "mock_interview" ? "Start mock interview" : task.task_type === "prep" ? "Open" : "Open roadmap"}
           <ArrowRight size={15} />
         </button>
-        {task.task_type === "study" && (
+        {task.topic_index != null && (
+          <button
+            type="button"
+            onClick={() => navigate(
+              `/roadmap/${task.roadmap_id}/practice/${task.step_number}/${task.topic_index}`,
+            )}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+          >
+            <BookOpen size={15} />
+            Practice cards
+          </button>
+        )}
+        {task.task_type !== "mock_interview" && (
           <button
             type="button"
             onClick={() => updateTask(task, "complete")}
@@ -260,7 +291,7 @@ function DailyPreparationPlan() {
         </div>
         <div className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm dark:bg-slate-900 dark:text-slate-300">
           <CalendarDays size={16} />
-          {today || "Your plan"}
+          {today ? formatDate(today) : "Your plan"}
         </div>
       </div>
 
@@ -280,13 +311,23 @@ function DailyPreparationPlan() {
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
             {tasks.length} task{tasks.length === 1 ? "" : "s"} due or carried forward
           </p>
+          {tasks.some((task) => task.is_overdue) && (
+            <button
+              type="button"
+              onClick={replan}
+              disabled={savingTaskId === "replan"}
+              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              Behind schedule? Replan from today
+            </button>
+          )}
           {tasks.map(renderTask)}
         </div>
       ) : upcomingTasks.length ? (
         <div className="space-y-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
             <Clock3 size={16} />
-            Nothing due today. Your next study session is {upcomingDate}.
+            Nothing due today. Your next study session is {formatDate(upcomingDate)}.
           </p>
           {upcomingTasks.map(renderTask)}
         </div>

@@ -9,6 +9,7 @@ import {
   History,
   Sparkles,
 } from "lucide-react";
+import { daysUntil } from "../utils/dates";
 
 function RoadmapCard({ roadmap }) {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ function RoadmapCard({ roadmap }) {
   const progress = roadmap.step_count
     ? Math.round((completedSteps / roadmap.step_count) * 100)
     : 0;
+  const daysLeft = roadmap.target_date ? daysUntil(roadmap.target_date) : null;
   const isComplete = roadmap.step_count > 0 && completedSteps === roadmap.step_count;
 
   return (
@@ -58,6 +60,11 @@ function RoadmapCard({ roadmap }) {
               ? `Personalized for ${roadmap.target_company}`
               : "Personalized preparation journey"}
           </p>
+          {daysLeft != null && daysLeft >= 0 && (
+            <p className={`mt-2 text-xs font-semibold ${daysLeft <= 7 ? "text-amber-600 dark:text-amber-400" : "text-indigo-600 dark:text-indigo-400"}`}>
+              {daysLeft === 0 ? "Interview is today. Good luck!" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} to your interview`}
+            </p>
+          )}
           {roadmap.step_count > 0 && (
             <div className="mt-4 space-y-1.5">
               <div className="flex justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">

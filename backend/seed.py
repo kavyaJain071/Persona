@@ -1,4 +1,16 @@
-from .database import initialize_database, insert_document, roles
+from .aptitude_questions import APTITUDE_QUESTIONS
+from .coding_problems import PROBLEMS, build_tests
+from .company_types import COMPANY_TYPES
+from .database import (
+    aptitude_questions,
+    bank_questions,
+    coding_problems,
+    companies,
+    initialize_database,
+    insert_document,
+    roles,
+)
+from .question_bank import QUESTIONS
 
 
 ROLE = {
@@ -127,11 +139,96 @@ ROLES = (
             "Behavioral/HR:"
         ),
     },
+    {
+        "title": "Data Analyst",
+        "description": (
+            "Prepare for analyst interviews across SQL, spreadsheets, statistics, dashboards, and explaining findings to non-technical people."
+        ),
+        "icon": "Database",
+        "beginner_topics": "SQL Basics:|Spreadsheets:|Statistics:|Python Basics:Python",
+        "individual_topics": "Advanced SQL:|Data Cleaning:Python|Data Visualization:|Business Metrics:|Case Studies:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "QA / Test Engineer",
+        "description": (
+            "Practise test design, automation, API testing, bug reporting, and the basics of how software is built and released."
+        ),
+        "icon": "Bot",
+        "beginner_topics": "Testing Basics:|Programming Basics:Java,Python,JavaScript|SQL Basics:|HTTP and APIs:",
+        "individual_topics": "Test Design:|Automation:Java,Python,JavaScript|API Testing:|CI/CD:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "DevOps / Cloud Engineer",
+        "description": (
+            "Get ready for questions on Linux, networking, containers, cloud services, deployment pipelines, and incident handling."
+        ),
+        "icon": "Code2",
+        "beginner_topics": "Linux Basics:|Computer Networks Basics:|Scripting:Bash,Python|Git:",
+        "individual_topics": "Containers:|CI/CD:|Cloud Services:|Infrastructure as Code:|Monitoring:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "Mobile App Developer",
+        "description": (
+            "Prepare for Android, iOS, and cross-platform interviews: app lifecycle, UI, data storage, networking, and performance."
+        ),
+        "icon": "Monitor",
+        "beginner_topics": "Programming Basics:Kotlin,Swift,Dart,JavaScript|OOP:Kotlin,Swift,Dart|Data Structures:Java,Kotlin|HTTP and APIs:",
+        "individual_topics": "Android:Kotlin,Java|iOS:Swift|Cross-platform:Dart,JavaScript|App Architecture:|Performance:|Projects:|Behavioral/HR:",
+    },
+    {
+        "title": "Cybersecurity Analyst",
+        "description": (
+            "Study networking, common web vulnerabilities, cryptography basics, access control, and how to respond to incidents defensively."
+        ),
+        "icon": "Bot",
+        "beginner_topics": "Computer Networks Basics:|Operating Systems Basics:|Linux Basics:|Programming Basics:Python",
+        "individual_topics": "Web Security:|Cryptography:|Identity and Access:|Incident Response:|Security Monitoring:|Projects:|Behavioral/HR:",
+    },
 )
+
+
+def seed_content() -> None:
+    """Add built-in content that is missing. Existing entries are never changed,
+    so edits made in the admin panel survive a restart."""
+    for role in ROLES:
+        if roles.find_one({"title": role["title"]}) is None:
+            insert_document("roles", role)
+    for position, question in enumerate(QUESTIONS):
+        document = {key: value for key, value in question.items() if key != "id"}
+        bank_questions.update_one(
+            {"_id": question["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
+    for position, problem in enumerate(PROBLEMS):
+        if coding_problems.find_one({"_id": problem["id"]}):
+            continue
+        document = {
+            key: value for key, value in problem.items()
+            if key not in ("id", "solve", "hidden_inputs")
+        }
+        coding_problems.insert_one({
+            "_id": problem["id"],
+            **document,
+            "tests": build_tests(problem),
+            "position": position,
+        })
+    for position, question in enumerate(APTITUDE_QUESTIONS):
+        document = {key: value for key, value in question.items() if key != "id"}
+        aptitude_questions.update_one(
+            {"_id": question["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
+    for position, company in enumerate(COMPANY_TYPES):
+        document = {key: value for key, value in company.items() if key != "id"}
+        companies.update_one(
+            {"_id": company["id"]},
+            {"$setOnInsert": {**document, "position": position}},
+            upsert=True,
+        )
 
 
 if __name__ == "__main__":
     initialize_database()
-    for role in ROLES:
-        if roles.find_one({"title": role["title"]}) is None:
-            insert_document("roles", role)
+    seed_content()

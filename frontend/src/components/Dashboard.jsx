@@ -4,6 +4,8 @@ import useUser from "../context/UserContext";
 import RoadmapCard from "./RoadmapCard";
 import DailyPreparationPlan from "./DailyPreparationPlan";
 import TopicReviewSummary from "./TopicReviewSummary";
+import ComingUp from "./ComingUp";
+import StreakBadge from "./StreakBadge";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import {
@@ -14,6 +16,8 @@ import {
   Compass,
   ArrowRight,
   BookOpen,
+  BookMarked,
+  Target,
 } from "lucide-react";
 
 function Dashboard() {
@@ -108,6 +112,8 @@ function Dashboard() {
               >
                 <History size={16} /> Past Interviews
               </button>
+
+              <StreakBadge />
             </div>
           </div>
         </div>
@@ -157,8 +163,32 @@ function Dashboard() {
           </div>
         </div>
 
+        <ComingUp />
         <DailyPreparationPlan />
         <TopicReviewSummary />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {[
+            { path: "/review", icon: Target, title: "Fix your weak spots", text: "Retry the interview questions you scored low on. No AI credits needed." },
+            { path: "/stories", icon: BookMarked, title: "Build your STAR stories", text: "Prepare answers for HR and behavioral rounds before you need them." },
+          ].map(({ path, icon: Icon, title, text }) => (
+            <button
+              key={path}
+              type="button"
+              onClick={() => navigate(path)}
+              className="group flex items-center gap-4 rounded-3xl border border-slate-200/90 bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-indigo-700"
+            >
+              <span className="rounded-2xl bg-indigo-50 p-3 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <Icon size={22} />
+              </span>
+              <span className="flex-1">
+                <span className="block font-bold text-slate-900 dark:text-white">{title}</span>
+                <span className="block text-sm text-slate-500 dark:text-slate-400">{text}</span>
+              </span>
+              <ArrowRight size={18} className="text-slate-400 transition group-hover:translate-x-1" />
+            </button>
+          ))}
+        </div>
 
         {dashboardError && (
           <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">

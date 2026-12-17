@@ -16,6 +16,9 @@ def create_generation_graph(api_key: str):
         model="gemini-3.5-flash-lite",
         google_api_key=api_key,
         temperature=1.0,
+        # Stay inside the 180 s limit of Gunicorn and Nginx.
+        timeout=60,
+        max_retries=3,
     )
 
     def generate_structured_response(
@@ -43,12 +46,19 @@ def generate_output(
     prompt: str,
     output_schema: type[BaseModel],
 ) -> dict[str, Any]:
-    result = graph.invoke({
-        "prompt": prompt,
-        "output_schema": output_schema,
-        "validated_output": None,
-    })
-    validated_output = result["validated_output"]
-    if not isinstance(validated_output, output_schema):
-        raise TypeError(f"Expected validated output of type {output_schema.__name__}")
-    return validated_output.model_dump()
+    for attempt in (1, 2):
+        try:
+            result = graph.invoke({
+                "prompt": prompt,
+                "output_schema": output_schema,
+                "validated_output": None,
+            })
+            validated_output = result["validated_output"]
+            if not isinstance(validated_output, output_schema):
+                raise TypeError(f"Expected validated output of type {output_schema.__name__}")
+            return validated_output.model_dump()
+        except (TypeError, ValueError):
+            # Models sometimes break the schema (e.g. 9 questions instead of 10);
+            # parsing and validation errors are ValueErrors. Ask once more.
+            if attempt == 2:
+                raise

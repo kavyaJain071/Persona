@@ -14,12 +14,26 @@ import LoadingScreen from './components/LoadingScreen'
 import InterviewPage from './components/InterviewPage'
 import PastInterviews from './components/PastInterviews'
 import TopicPracticePage from './components/TopicPracticePage'
+import StoryBank from './components/StoryBank'
+import ReviewMistakes from './components/ReviewMistakes'
+import NotFound from './components/NotFound'
+import QuestionBank from './components/QuestionBank'
+import Applications from './components/Applications'
+import Progress from './components/Progress'
+import ResumeMock from './components/ResumeMock'
+import AdminPage from './components/AdminPage'
+import CodingList from './components/CodingList'
+import CodingProblem from './components/CodingProblem'
+import Aptitude from './components/Aptitude'
+import AptitudeTest from './components/AptitudeTest'
+import CompanyPrep from './components/CompanyPrep'
+import Events from './components/Events'
 import { apiFetch } from './api'
 
 function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
   const [loading, setLoading] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const { setUserName } = useUser();
+  const { setUserName, setIsAdmin } = useUser();
   const location = useLocation();
 
   useEffect(() => {
@@ -32,6 +46,7 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
           if (res.ok && data.username) {
             setUserName(data.username);
           }
+          setIsAdmin(Boolean(data.admin));
           setAuthenticated(res.ok);
         }
       } catch {
@@ -44,12 +59,12 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
     return () => {
       isMounted = false;
     };
-  }, [location.pathname, setUserName]);
+  }, [location.pathname, setUserName, setIsAdmin]);
 
   if (loading) return <LoadingScreen />;
 
   if (!authenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
   return (
@@ -65,10 +80,11 @@ function ProtectedRoute({ isLoggingOut, setIsLoggingOut }) {
 function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [userName, setUserName] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   return (
     <ThemeProvider>
-      <UserProvider value={{ userName, setUserName }}>
+      <UserProvider value={{ userName, setUserName, isAdmin, setIsAdmin }}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -103,7 +119,21 @@ function App() {
               element={isLoggingOut ? <LoadingScreen title="Logging Out..." /> : <FeedbackPage />}
             />
             <Route path="/past-interviews" element={<PastInterviews />} />
+            <Route path="/review" element={<ReviewMistakes />} />
+            <Route path="/stories" element={<StoryBank />} />
+            <Route path="/questions" element={<QuestionBank />} />
+            <Route path="/applications" element={<Applications />} />
+            <Route path="/progress" element={<Progress />} />
+            <Route path="/mock" element={<ResumeMock />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/coding" element={<CodingList />} />
+            <Route path="/coding/:problemId" element={<CodingProblem />} />
+            <Route path="/aptitude" element={<Aptitude />} />
+            <Route path="/companies" element={<CompanyPrep />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/aptitude/:attemptId" element={<AptitudeTest />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </UserProvider>
     </ThemeProvider>

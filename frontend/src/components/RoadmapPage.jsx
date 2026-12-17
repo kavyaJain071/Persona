@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Code2,
   History,
+  Trash2,
   ArrowRight,
   Building2,
   CalendarDays,
@@ -61,6 +62,20 @@ function RoadmapPage() {
       setError("Could not connect to the server. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Delete this roadmap? Its tasks, practice cards and interview history are removed permanently.")) {
+      return;
+    }
+    setError("");
+    try {
+      const res = await apiFetch(`/roadmap/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Could not delete this roadmap.");
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(err.message || "Could not delete this roadmap.");
     }
   };
 
@@ -221,6 +236,15 @@ function RoadmapPage() {
                 >
                   {/* Step Header */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setExpandedStep(isExpanded ? null : step.step_number);
+                      }
+                    }}
                     onClick={() => setExpandedStep(isExpanded ? null : step.step_number)}
                     className="p-6 sm:p-7 cursor-pointer hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition flex items-start justify-between gap-4"
                   >
@@ -279,13 +303,9 @@ function RoadmapPage() {
                       <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">
                         {step.estimated_duration}
                       </span>
-                      <button
-                        type="button"
-                        aria-label="Toggle details"
-                        className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                      >
+                      <span aria-hidden="true" className="p-1 rounded-lg text-slate-400">
                         {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                      </button>
+                      </span>
                     </div>
                   </div>
 
@@ -383,7 +403,7 @@ function RoadmapPage() {
                           onClick={() =>
                             navigate("/past-interviews", {
                               state: {
-                                roadmapId: id,
+                                roadmapId: Number(id),
                                 stepNumber: step.step_number,
                               },
                             })
@@ -417,6 +437,16 @@ function RoadmapPage() {
               );
             })}
           </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+          >
+            <Trash2 size={14} /> Delete roadmap
+          </button>
         </div>
       </div>
     </div>

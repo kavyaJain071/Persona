@@ -9,6 +9,14 @@ def _text_list(value: Any) -> list[str]:
     return [item.strip() for item in value if isinstance(item, str) and item.strip()]
 
 
+def topic_index_from_task_key(task_key: str) -> int | None:
+    """Zero-based topic index of a study task key such as "step-2-topic-3"."""
+    _, separator, number = task_key.rpartition("-topic-")
+    if not separator or not number.isdigit() or int(number) < 1:
+        return None
+    return int(number) - 1
+
+
 def build_preparation_task_specs(roadmap: dict[str, Any]) -> list[dict[str, Any]]:
     roadmap_data = roadmap.get("roadmap_json") or {}
     steps = roadmap_data.get("roadmap") or []

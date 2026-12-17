@@ -5,9 +5,9 @@ export default function VoiceVisualizer({
   isListening = false,
   isAiSpeaking = false,
   onToggleMic,
-  volume = 0,
 }) {
-  const [audioLevel, setAudioLevel] = useState(0);
+  const [measuredLevel, setAudioLevel] = useState(0);
+  const audioLevel = isListening ? measuredLevel : 0;
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const streamRef = useRef(null);
@@ -65,8 +65,6 @@ export default function VoiceVisualizer({
       }
 
       setupAudio();
-    } else {
-      setAudioLevel(0);
     }
 
     return () => {
@@ -143,15 +141,12 @@ export default function VoiceVisualizer({
             // Dynamic based on real audio level + baseline animation
             const dynamicScale = Math.max(audioLevel / 40, 0.25);
             heightPx = Math.min(Math.max(6, Math.round(weight * 36 * dynamicScale)), 38);
-          } else if (isAiSpeaking) {
-            // Animated rhythmic wave when AI is talking
-            heightPx = Math.round(8 + Math.sin((index + Date.now() / 150) % 10) * 14 * weight);
           }
 
           return (
             <span
               key={index}
-              className={`w-1 rounded-full transition-all duration-75 ${
+              className={`w-1 rounded-full transition-all duration-75 ${isAiSpeaking && !isListening ? "animate-sound-wave" : ""} ${
                 isListening
                   ? "bg-gradient-to-t from-emerald-600 to-teal-400 dark:from-emerald-400 dark:to-teal-300"
                   : isAiSpeaking
@@ -160,6 +155,7 @@ export default function VoiceVisualizer({
               }`}
               style={{
                 height: `${heightPx}px`,
+                animationDelay: `${index * 80}ms`,
               }}
             />
           );

@@ -34,6 +34,9 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       FLASK_API_KEY: ${FLASK_API_KEY:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      RUNNER_SOCKET: /sock/runner.sock
+    volumes:
+      - runner-socket:/sock
     depends_on:
       mongo:
         condition: service_healthy
@@ -50,6 +53,32 @@ services:
       retries: 10
       start_period: 20s
 
+  # Runs students' code. No network, no secrets, nothing writable but temp memory.
+  runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,exec,mode=1777
+      - /run/runner:size=64m,mode=0700
+    volumes:
+      - runner-socket:/sock
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - KILL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1.5
+    pids_limit: 256
+
   frontend:
     build:
       context: ./frontend
@@ -63,3 +92,4 @@ services:
 
 volumes:
   persona-mongo:
+  runner-socket:

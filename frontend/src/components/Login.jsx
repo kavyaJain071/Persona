@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import useUser from "../context/UserContext";
 import useTheme from "../context/ThemeContext";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { apiFetch } from "../api";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setUserName } = useUser();
   const { theme, toggleTheme } = useTheme();
 
@@ -40,7 +41,7 @@ export default function LoginPage() {
       }
 
       setUserName(data.username);
-      navigate("/");
+      navigate(location.state?.from || "/", { replace: true });
     } catch {
       setError("Failed to connect to server");
     } finally {
@@ -117,6 +118,12 @@ export default function LoginPage() {
               Sign in to resume your interview prep
             </p>
           </div>
+
+          {location.state?.registered && (
+            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
+              Account created. Sign in to start preparing.
+            </p>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">

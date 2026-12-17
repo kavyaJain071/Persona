@@ -34,9 +34,6 @@ function ProgressBar({ score }) {
           style={{ width: `${normalized}%` }}
         />
       </div>
-      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 w-10 text-right">
-        {normalized}/100
-      </span>
     </div>
   );
 }
@@ -56,6 +53,18 @@ function ScoreRow({ title, score, icon: Icon }) {
   );
 }
 
+const pendingFeedback = new Map();
+
+function loadFeedback(sessionId) {
+  if (!pendingFeedback.has(sessionId)) {
+    const request = apiFetch(`/interview/${sessionId}/feedback`)
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .finally(() => pendingFeedback.delete(sessionId));
+    pendingFeedback.set(sessionId, request);
+  }
+  return pendingFeedback.get(sessionId);
+}
+
 export default function FeedbackPage() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
@@ -64,8 +73,14 @@ export default function FeedbackPage() {
   const [feedback, setFeedback] = useState(null);
   const [error, setError] = useState("");
   const [openQuestion, setOpenQuestion] = useState(0);
+  const [incomplete, setIncomplete] = useState(false);
 
   const handleStartInterview = async () => {
+    // Resume mocks are not stored as text, so a new one starts from the form.
+    if (!feedback.roadmap_id) {
+      navigate("/mock");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -99,11 +114,10 @@ export default function FeedbackPage() {
       setLoading(true);
       setError("");
       try {
-        const res = await apiFetch(`/interview/${sessionId}/feedback`);
+        const { ok, data } = await loadFeedback(sessionId);
+        setIncomplete(Boolean(data.incomplete));
 
-        const data = await res.json();
-
-        if (res.ok && data.success) {
+        if (ok && data.success) {
           setFeedback(data);
         } else {
           setError(data.message || "Could not load interview feedback.");
@@ -137,10 +151,10 @@ export default function FeedbackPage() {
               Interview history
             </button>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => (incomplete ? navigate(`/interview/${sessionId}`) : window.location.reload())}
               className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
             >
-              Try again
+              {incomplete ? "Resume interview" : "Try again"}
             </button>
           </div>
         </div>
@@ -342,7 +356,7 @@ export default function FeedbackPage() {
                           Score
                         </span>
                         <span className="font-extrabold text-sm text-slate-800 dark:text-slate-200">
-                          {q.technical_score}/100
+                          {q.technical_score ?? 0}/100
                         </span>
                       </div>
 
@@ -404,6 +418,12 @@ export default function FeedbackPage() {
             })}
           </div>
         </div>
+
+        {error && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+            {error}
+          </p>
+        )}
 
         {/* Connected Action Footer */}
         <div className="pt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800">
