@@ -2,15 +2,16 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from flask import abort, request, session
+from flask import abort, request
 
+from ..auth import current_user_id
 from ..database import activity_days, insert_document, users
 
 IST = ZoneInfo("Asia/Kolkata")
 
 
 def require_user() -> int:
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         abort(401)
     return user_id

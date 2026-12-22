@@ -50,7 +50,7 @@ docker compose exec -T api python -m unittest discover -s backend/tests
 
 ## Architecture
 
-**Request path.** The SPA calls Flask only through `apiFetch` (`frontend/src/api.js`), which prefixes `/api`. Vite (dev) and Nginx (prod) strip that prefix, so Flask routes have no `/api`. Auth is a Flask session cookie; `ProtectedRoute` in `App.jsx` re-checks `/me` on every path change.
+**Request path.** The SPA calls Flask only through `apiFetch` (`frontend/src/api.js`), which prefixes `/api`. Vite (dev) and Nginx (prod) strip that prefix, so Flask routes have no `/api`. Auth is a 7-day JWT in an HttpOnly cookie (`backend/auth.py`; read the user with `current_user_id()` or `require_user()`, not `flask.session`); `ProtectedRoute` in `App.jsx` re-checks `/me` on every path change.
 
 **Backend layout.** Core routes are in `backend/app.py`; newer features are blueprints in `backend/features/`, which use `features/common.py` for auth, IST, activity logging and `create_interview`, and reach the model through `app.extensions`. Anything testable without a database belongs in a pure module (`preparation.py`, `progress.py`, `applications.py`, `question_bank.py`, etc.). Importing `app.py` or anything that imports `database.py` pings MongoDB, so pure tests must not (that includes `seed.py`).
 

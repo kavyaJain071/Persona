@@ -230,6 +230,23 @@ class LoginLockoutTests(RouteTestCase):
         self.assertEqual(codes, [401] * 5 + [429])
 
 
+class LoginTokenTests(RouteTestCase):
+    def test_login_sets_an_http_only_cookie_and_logout_removes_it(self):
+        client = app_module.app.test_client()
+        self.assertEqual(client.get("/roadmaps").status_code, 401)
+
+        login = client.post("/login", json={"userNameTmp": "student", "password": "test-password"})
+        cookie = login.headers["Set-Cookie"]
+        self.assertIn("persona_token=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+        self.assertEqual(client.get("/me").get_json()["username"], "student")
+
+        client.post("/logout")
+        self.assertEqual(client.get("/me").status_code, 401)
+        self.assertEqual(client.get("/roadmaps").status_code, 401)
+
+
 def fake_runner(language, code, inputs, **options):
     """"Code" here is just the text every run prints."""
     return {"results": [

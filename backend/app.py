@@ -1,12 +1,13 @@
 import os
 from datetime import date, datetime, timedelta
 
-from flask import Flask, abort, jsonify, request, session
+from flask import Flask, abort, jsonify, request
 from pymongo.errors import DuplicateKeyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .ai_workflow import create_generation_graph, generate_output
+from .auth import clear_auth_cookie, current_user_id, set_auth_cookie
 from .features import admin, applications, aptitude, coding, mock, prep, progress, question_bank
 from .features.common import IST, create_interview, json_body, record_activity
 from .database import (
@@ -52,12 +53,7 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
     raise ValueError("SECRET_KEY is not set")
-app.config["SESSION_COOKIE_DOMAIN"] = False
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true",
-)
+app.config["AUTH_COOKIE_SECURE"] = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
 
 API_KEY = os.getenv("FLASK_API_KEY")
 initialize_database()
@@ -92,7 +88,7 @@ def _generate_output(prompt: str, output_schema):
 
 
 def _owned_roadmap(roadmap_id: int) -> dict:
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return abort(401)
     roadmap = roadmaps.find_one({
@@ -105,7 +101,7 @@ def _owned_roadmap(roadmap_id: int) -> dict:
 
 
 def _owned_interview(session_id: int) -> tuple[dict, dict]:
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return abort(401)
     interview = interview_sessions.find_one({"_id": session_id})
@@ -284,19 +280,17 @@ def login():
         }), 401
 
     login_attempts.delete_many({"key": attempt_key})
-    session["user_id"] = user["_id"]
-    session["user_name"] = user["username"]
-    session.permanent = True
-
-    return jsonify({
+    response = jsonify({
         "success": True,
         "username": user["username"],
     })
+    set_auth_cookie(response, user["_id"])
+    return response
 
 
 @app.route("/me")
 def me():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if not user_id:
         return jsonify({"authenticated": False}), 401
 
@@ -314,13 +308,14 @@ def me():
 
 @app.route("/logout", methods=["POST"])
 def logout():
-    session.clear()
-    return jsonify({"success": True})
+    response = jsonify({"success": True})
+    clear_auth_cookie(response)
+    return response
 
 
 @app.route("/roadmaps")
 def dashboard():
-    user = users.find_one({"_id": session.get("user_id")})
+    user = users.find_one({"_id": current_user_id()})
     if not user:
         return jsonify({
             "success": False,
@@ -346,7 +341,7 @@ def dashboard():
 
 @app.route("/preparation-tasks")
 def get_preparation_tasks():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -401,7 +396,7 @@ def get_preparation_tasks():
 
 @app.route("/preparation-tasks/replan", methods=["POST"])
 def replan_preparation_tasks():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -433,7 +428,7 @@ def replan_preparation_tasks():
 
 @app.route("/preparation-tasks/<int:task_id>", methods=["PATCH"])
 def update_preparation_task(task_id: int):
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -502,7 +497,7 @@ def update_preparation_task(task_id: int):
 
 @app.route("/topic-practice", methods=["POST"])
 def get_topic_practice():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -619,7 +614,7 @@ def get_topic_practice():
 
 @app.route("/topic-practice/reviews")
 def get_topic_practice_reviews():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -658,7 +653,7 @@ def get_topic_practice_reviews():
 
 @app.route("/topic-practice/cards/<int:card_id>/review", methods=["POST"])
 def review_topic_practice_card(card_id: int):
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -750,7 +745,7 @@ def get_role(id):
 @app.route("/generate-roadmap", methods=["POST"])
 def generate_roadmap():
     data = json_body()
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if not user_id:
         return jsonify({"success": False}), 401
 
@@ -865,7 +860,7 @@ def get_roadmap(id):
 @app.route("/generate-interview", methods=["POST"])
 def generate_interview():
     data = json_body()
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if not user_id:
         return jsonify({"success": False, "message": "Please sign in"}), 401
     if generation_graph is None:
@@ -1027,7 +1022,7 @@ def submit_answer(session_id):
         }},
     )
 
-    record_activity(session["user_id"])
+    record_activity(current_user_id())
     next_question_number = interview["current_question"] + 1
     update = {"current_question": next_question_number}
 
@@ -1263,7 +1258,7 @@ def interview_feedback(session_id):
 
 @app.route("/past-interviews", methods=["POST"])
 def past_interviews():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
     data = json_body()
@@ -1347,7 +1342,7 @@ WEAK_ANSWER_SCORE = 60
 
 @app.route("/review-questions")
 def review_questions():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -1392,7 +1387,7 @@ def _story_response(story: dict) -> dict:
 
 @app.route("/stories", methods=["GET", "POST"])
 def stories():
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
 
@@ -1409,7 +1404,7 @@ def stories():
 
 @app.route("/stories/<int:story_id>", methods=["PUT", "DELETE"])
 def story_detail(story_id: int):
-    user_id = session.get("user_id")
+    user_id = current_user_id()
     if user_id is None:
         return jsonify({"success": False, "message": "Please sign in"}), 401
     query = {"_id": story_id, "user_id": user_id}

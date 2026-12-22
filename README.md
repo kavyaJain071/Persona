@@ -18,6 +18,9 @@ Requirements: Docker Desktop with Compose enabled.
 
 4. Open <http://localhost:8080>, create an account, and choose a role.
 
+Login uses a JWT, signed with `SECRET_KEY` and kept in an HttpOnly cookie for
+seven days. Changing `SECRET_KEY` signs everyone out.
+
 MongoDB data is stored in the `persona-mongo` Docker volume. Without
 `FLASK_API_KEY`, account, role browsing, and saved data still work, but AI
 generation endpoints return a clear service-unavailable message. Set
